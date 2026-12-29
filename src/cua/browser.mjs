@@ -92,7 +92,10 @@ export async function createBrowserDriver(page) {
       return await snapshot();
     } catch (error) {
       if (!navigationError.test(error.message)) throw error;
-      await page.waitForLoadState("domcontentloaded");
+      // A cached load event may still belong to the previous document. Poll
+      // inside the live execution context so Playwright follows the navigation.
+      const ready = await page.waitForFunction(() => document.readyState !== "loading");
+      await ready.dispose();
       return snapshot();
     }
   }
