@@ -77,24 +77,39 @@ export function createWarmer({ baseUrl, apiKey, dispatcher }) {
   };
 }
 
+// Give a short SSE tail time to finish so its socket can be reused. Keep at
+// most two draining responses per policy, leaving room for S0 and S2 in a
+// four-connection pool. Delayed providers cannot pile up pending streams.
+export function createTailDrainer() {
+  const tails = [];
+  return source => {
+    if (tails.length === 2) tails.shift().abort();
+    const controller = new AbortController();
+    tails.push(controller);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(150)]);
+    void source.pipeTo(new WritableStream(), { signal }).catch(() => {});
+  };
+}
+
 /**
  * Streams an OpenAI-compatible chat completion and yields each `choices[0]` delta as it arrives.
  *
- * The caller decides when it has enough and simply stops iterating; `abort()` on the returned
- * controller then drops the rest of the response. `onStatus` fires once with the HTTP status.
+ * Consumers may stop early. A short optional background drain preserves
+ * connections when a completed action precedes the provider's end markers.
  */
-export async function* streamChat({ url, headers, dispatcher, body, signal, deadlineMs = 6000, apiKey = "", onStatus, onUsage }) {
+export async function* streamChat({ url, headers, dispatcher, body, signal, deadlineMs = 6000, drainTail, apiKey = "", onStatus, onUsage }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deadlineMs);
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   let status = null;
+  let source;
   try {
     const response = await fetch(url, {
       method: "POST",
       body,
       headers,
       dispatcher,
-      signal: controller.signal,
+      signal: requestSignal,
     });
     status = response.status;
     onStatus?.(status);
@@ -105,7 +120,8 @@ export async function* streamChat({ url, headers, dispatcher, body, signal, dead
 
     const decoder = new TextDecoder();
     let buffer = "";
-    for await (const chunk of response.body) {
+    source = response.body;
+    for await (const chunk of source.values({ preventCancel: Boolean(drainTail) })) {
       buffer += decoder.decode(chunk, { stream: true });
       let newline;
       while ((newline = buffer.indexOf("\n")) !== -1) {
@@ -132,12 +148,8 @@ export async function* streamChat({ url, headers, dispatcher, body, signal, dead
     }
   } finally {
     clearTimeout(timer);
-    // The consumer may have stopped early; drop the socket rather than draining the rest.
-    try {
-      controller.abort();
-    } catch {
-      /* already aborted */
-    }
+    if (drainTail && source && !requestSignal.aborted) drainTail(source);
+    else controller.abort();
   }
 }
 

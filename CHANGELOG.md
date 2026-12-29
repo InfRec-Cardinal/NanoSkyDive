@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 · Faster CUA execution
+
+- Wake the sampler on goals and CUA receipts. S0 uses the latest screen after S1 ranking. Idle sessions pause capture by default. Set `captureWhenIdle: true` for continuous idle capture.
+- Skip screenshots for purely DOM-driven CLI tasks and reuse desktop image data on exact matches. Treat desktop JPEG buffers as read-only.
+- Validate and dispatch a complete streaming JSON action without waiting for trailing usage metadata. This is enabled in the CUA CLI and optional in the SDK.
+- Reuse matching RedBird refreshes, cancel superseded inferences between model blocks and allow opt-in MPS inference.
+- Track planner overlap incrementally. Add `--profile` and [reproducible performance probes](docs/performance.md).
+
 ## 0.6.0 · NanoSkyDive
 
 - Introducing Anything Using Agent (AUA), with CUA as the default entry point, direct robot adapters and a simulated arm controlled through its browser interface.

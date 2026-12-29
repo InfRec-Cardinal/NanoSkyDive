@@ -23,13 +23,21 @@ AUA gives a controller two ways to use a robot. A direct policy speaks the drive
 
 ## Control loop
 
-[The session](../src/aua/session.mjs) starts continuous capture when constructed. A slower policy skips superseded frames. It receives newly arrived PCM through each frame timestamp, with a ten-second buffer bound. Raw images and audio stay out of REA history summaries. The session retains 16 dispatch receipts and exposes the four most recent receipts to the next observation, including across goal changes.
+[The session](../src/aua/session.mjs) starts capture at the first goal and pauses between goals. Set `captureWhenIdle: true` to keep watching from construction through idle periods. A slower policy skips superseded frames. It receives newly arrived PCM through each frame timestamp, with a ten-second buffer bound. Raw images and audio stay out of REA history summaries. The session retains 16 dispatch receipts and exposes the four most recent receipts to the next observation, including across goal changes.
 
 Each `setGoal` creates a fresh [REA asynchronous episode](../src/framework/async-runtime.mjs) against the same driver. Only one S2 request runs per episode. S1 can switch S0 at any action boundary. `--model` and `--planner` use the existing [visual policy](../src/framework/policy.mjs) and [chat thinker](../src/framework/systems.mjs). Model-free label and arm demos can run without a planner.
 
 Replacement aborts the old episode, including its planner and any pending dispatch. A driver calls the supplied synchronous `canCommit()` immediately before the external input. The next goal waits for the previous writer to settle, then observes a frame captured after the handoff. A successful dispatch is followed by a fresh frame. `wait` reads the next available frame without touching the device. `done` ends the controller's task. Its success flag records the agent's completion decision. Use separate application assertions for evaluation.
 
 A browser click becomes irrevocable at the Playwright call. The desktop driver checks again before writing to its input process. RUA checks before calling the REA robot environment and requests stop on cancellation. Physical response depends on the driver. A receipt means the driver accepted input. For the robot panel test, the final state and the number of robot moves are checked separately.
+
+### Frame scheduling
+
+During a goal, one sampler runs at `frameIntervalMs` (80 ms by default). New goals and browser or desktop action receipts also request a fresh sample immediately. If a capture is in flight at the receipt, the producer finishes it and starts one more. Only a sample started after the receipt can confirm that action. A frame confirms when the screen was sampled. Applications may take longer to render changes. Use `wait` for a subsequent observation without triggering an extra capture.
+
+Set `captureOnAction: false` to keep action feedback on the regular cadence. The native CLI uses this with a 100 ms interval. Direct robot and custom drivers retain paced sampling unless they or the session specify `captureOnAction: true`.
+
+If frames arrive during S1 ranking, S0 receives the newest completed frame and all buffered PCM through its timestamp. Dispatch uses the exact frame S0 saw. Capture events include `captureMs`. See [timing and measurement](performance.md) for the CLI and the local probes.
 
 ## Use the SDK
 
@@ -59,7 +67,7 @@ try {
 }
 ```
 
-Call `agent.stop()` to interrupt while keeping capture open. `agent.close()` also ends the sensor stream and closes the driver. The caller owns policy workers, browser lifetime and external voice sources. Feed events with `startVoice({ ...createCommands(agent), language: "zh" })`. To send waveform data directly, use `startVoice({ asr: false, onAudio: agent.audio })` with a native policy and an active goal.
+Call `agent.stop()` to interrupt while keeping the driver available. `agent.close()` also ends the sensor stream and closes the driver. The caller owns policy workers, browser lifetime and external voice sources. Feed events with `startVoice({ ...createCommands(agent), language: "zh" })`. To send waveform data directly, use `startVoice({ asr: false, onAudio: agent.audio })` with a native policy and an active goal.
 
 ### Two paths to the same arm
 

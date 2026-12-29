@@ -4,7 +4,7 @@ import { browserActions } from "./actions.mjs";
 
 const script = fileURLToPath(new URL("./desktop/worker.py", import.meta.url));
 
-/** Separate processes let a frame arrive even while the keyboard is busy. */
+/** Input and capture run independently. Treat frame.jpeg as read-only across captures. */
 export async function createDesktopDriver({
   python = process.env.NANOSKYDIVE_PYTHON ?? "python3",
   connect = mode => new LineWorker(`desktop-${mode}`, python, ["-u", script, mode], {
@@ -13,9 +13,11 @@ export async function createDesktopDriver({
 } = {}) {
   const screen = connect("screen"), input = connect("input");
   let closed = false;
+  let pixels;
 
   function close() {
     closed = true;
+    pixels = undefined;
     screen.stop();
     input.stop();
   }
@@ -27,9 +29,11 @@ export async function createDesktopDriver({
   }
 
   async function capture() {
-    const { jpeg, error, id, ...surface } = await screen.request({ op: "capture" });
+    const { jpeg, unchanged, error, id, ...surface } = await screen.request({ op: "capture" });
     if (error) throw new Error(error);
-    return { ...surface, jpeg: Buffer.from(jpeg, "base64"), targets: [] };
+    // Preserve the wire encoding for model requests alongside the SDK Buffer.
+    if (!unchanged) pixels = { jpeg: Buffer.from(jpeg, "base64"), jpegBase64: jpeg };
+    return { ...surface, ...pixels, targets: [] };
   }
 
   async function dispatch(action, { frame, canCommit, signal }) {
@@ -43,5 +47,5 @@ export async function createDesktopDriver({
     return receipt;
   }
 
-  return { id: "cua:desktop", actions: browserActions, capture, dispatch, close };
+  return { id: "cua:desktop", captureOnAction: true, actions: browserActions, capture, dispatch, close };
 }

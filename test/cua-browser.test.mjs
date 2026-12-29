@@ -128,3 +128,18 @@ test("browser recaptures after navigation destroys the reading context", async (
   assert.equal(second.text, "Arrived");
   assert.equal(second.targets[0].label, "Arrived");
 });
+
+test("DOM-only capture follows moved controls and keeps the live target check", async t => {
+  const { page } = await fixture(t);
+  const driver = await createBrowserDriver(page, { pixels: false });
+  t.after(() => driver.close());
+  page.screenshot = () => assert.fail("this route needs no pixels");
+  const first = await driver.capture();
+  assert.equal(first.jpeg, undefined);
+  const click = frame => driver.dispatch({ name: "click", arguments: frame.targets[0] },
+    { frame, canCommit: () => true });
+  await page.locator("button").first().evaluate(node => node.style.marginLeft = "110px");
+  assert.equal((await click(first)).committed, false);
+  assert.equal((await click(await driver.capture())).committed, true);
+  assert.deepEqual(await page.evaluate(() => hits), [["Forward", true]]);
+});

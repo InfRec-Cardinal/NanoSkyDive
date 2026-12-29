@@ -12,6 +12,10 @@ node --test test/cua-browser.test.mjs
 
 Set `CHROMIUM_PATH` to select an existing Chromium executable. The tests use local pages, including a real navigation during observation.
 
+### Choosing the observation
+
+`createBrowserDriver(page)` captures both DOM state and JPEG pixels. Pass `{ pixels: false }` as the second argument for controllers that only need visible labels, focus, control geometry and text. The CLI selects this mode automatically for label commands and the scripted arm panel when no model or planner is configured. Both modes perform the same live target check before submitting input.
+
 ## A single input
 
 This example exercises the same commit boundary used by the session. Run it as an ES module from the repository root.
@@ -39,7 +43,7 @@ try {
 }
 ```
 
-`capture()` returns a viewport JPEG buffer, CSS pixel dimensions, URL, scroll position, document and focus identity, the first 3,000 characters of rendered body text, and visible controls. Each target exposes its stable DOM identity, label, role, clipped rectangle and a center point. A navigation that interrupts the read triggers one fresh capture after DOM content loads. A screenshot and a DOM read are separate browser operations.
+By default, `capture()` returns a viewport JPEG buffer, CSS pixel dimensions, URL, scroll position, document and focus identity, the first 3,000 characters of rendered body text, and visible controls. Each target exposes its stable DOM identity, label, role, clipped rectangle and a center point. A navigation that interrupts the read triggers one fresh capture after DOM content loads. A screenshot and a DOM read are separate browser operations.
 
 | Action | Arguments | Effect |
 | --- | --- | --- |

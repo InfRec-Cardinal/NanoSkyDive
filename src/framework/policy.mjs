@@ -1,10 +1,32 @@
-import { InferenceError, chatUrl, isDeepSeek, providerError, streamChat } from "../provider.mjs";
+import { InferenceError, chatUrl, createTailDrainer, isDeepSeek, providerError, streamChat } from "../provider.mjs";
+import { validateAction } from "./actions.mjs";
 import { createProgressPolicy } from "./progress.mjs";
 
 const DEFAULT_SYSTEM_PROMPT = "You are an agent acting in an interactive environment. Choose one available action using the current observation and earlier outcomes. Infer rules from observed changes. Keep any explanation brief. Use notes to preserve useful facts, hypotheses, and the next objective across steps; return the complete replacement notes when updating them.";
 
-function historyText(history, limit) {
+// Adjacent transitions share a frame. Older screens also often have identical
+// controls or text. Reference only exact repeats inside this prompt's window.
+function screenHistory() {
+  const states = new Map(), targets = new Map(), texts = new Map();
+  function reference(seen, key, value, id) {
+    if (seen.has(key)) return { sameAs: seen.get(key) };
+    seen.set(key, id);
+    return value;
+  }
+  return view => {
+    if (view?.id == null || !view.state) return view;
+    if (states.has(view.state)) return { ...view, state: { sameAs: states.get(view.state) } };
+    states.set(view.state, view.id);
+    const state = { ...view.state };
+    if (state.targets?.length) state.targets = reference(targets, JSON.stringify(state.targets), state.targets, view.id);
+    if (state.screenText) state.screenText = reference(texts, state.screenText, state.screenText, view.id);
+    return { ...view, state };
+  };
+}
+
+function historyText(history, limit, fastActions) {
   if (limit <= 0) return "[]";
+  const describe = fastActions ? screenHistory() : view => view;
   const entries = history.slice(-limit).map(entry => ({
     step: entry.step,
     action: entry.action,
@@ -14,8 +36,8 @@ function historyText(history, limit) {
     success: entry.success,
     info: entry.info,
     thought: entry.thought ?? entry.result?.thought,
-    observation: entry.observation,
-    nextObservation: entry.nextObservation,
+    observation: describe(entry.observation),
+    nextObservation: describe(entry.nextObservation),
   }));
   return JSON.stringify(entries, (key, item) => key === "images" || key === "imageB64" ? undefined : item);
 }
@@ -52,11 +74,12 @@ function supportsToken(action) {
     && !parameters.additionalProperties;
 }
 
-export function parseDecision(text, actions) {
+export function parseDecision(text, actions, partial = false) {
   let decision;
   try {
     decision = JSON.parse(text);
   } catch {
+    if (partial) return null;
     throw new InferenceError("model returned invalid decision JSON", { errorType: "invalid_action" });
   }
   if (!decision || !actions.some(action => action.name === decision.name)
@@ -78,19 +101,23 @@ export function parseDecision(text, actions) {
 export function buildDecisionPrompt({
   observation, actions = observation?.actions, history = [], historyForPrompt = history,
   instruction, budget = {}, notes = "", feedback = null, guidance = null,
-  historyLimit = 8, deadlineMs = budget.decisionMs ?? 30000, format,
+  historyLimit = 8, deadlineMs = budget.decisionMs ?? 30000, format, fastActions = false,
 }) {
-  return [
-    `Task: ${instruction ?? observation?.instruction ?? "Make progress in the environment using its available actions."}`,
-    `Remaining budget: ${JSON.stringify({ stepsRemaining: budget.stepsRemaining ?? null, remainingMs: budget.remainingMs ?? null, decisionMs: deadlineMs })}. Time values are milliseconds; null means the caller did not specify a limit.`,
-    `Available actions and parameter schemas: ${JSON.stringify(actions)}`,
-    `Current observation: ${JSON.stringify({ id: observation?.id, timestampMs: observation?.timestampMs, text: observation?.text, state: observation?.state, grid: observation?.grid })}`,
-    `Episode notes: ${notes}`,
-    `Recent transitions: ${historyText(historyForPrompt, historyLimit)}`,
-    `Feedback: ${JSON.stringify(feedback)}`,
-    ...(guidance ? [`Supervisor guidance: ${guidance}`] : []),
-    format,
-  ].join("\n\n");
+  const task = `Task: ${instruction ?? observation?.instruction ?? "Make progress in the environment using its available actions."}`;
+  const available = `Available actions and parameter schemas: ${JSON.stringify(actions)}`;
+  const recent = `Recent transitions: ${historyText(historyForPrompt, historyLimit, fastActions)}`;
+  const time = `Remaining budget: ${JSON.stringify({ stepsRemaining: budget.stepsRemaining ?? null, remainingMs: budget.remainingMs ?? null, decisionMs: deadlineMs })}. Time values are milliseconds; null means the caller did not specify a limit.`;
+  const current = `Current observation: ${JSON.stringify({ id: observation?.id, timestampMs: observation?.timestampMs, text: observation?.text, state: observation?.state, grid: observation?.grid })}`;
+  const memory = `Episode notes: ${notes}`;
+  const feedbackText = `Feedback: ${JSON.stringify(feedback)}`;
+  const advice = guidance ? [`Supervisor guidance: ${guidance}`] : [];
+  // Put the stable prefix and chronological history before the changing
+  // time budget and current frame so a provider can reuse prompt prefill.
+  const sections = fastActions
+    ? [available, format, "In history, sameAs references the same field of an earlier observation by id.",
+      task, recent, time, current, memory, feedbackText, ...advice]
+    : [task, time, available, current, memory, recent, feedbackText, ...advice, format];
+  return sections.join("\n\n");
 }
 
 export function createChatPolicy({
@@ -102,13 +129,25 @@ export function createChatPolicy({
   temperature = 0,
   thinking = isDeepSeek(model) ? { type: "disabled" } : undefined,
   dispatcher,
-  systemPrompt = DEFAULT_SYSTEM_PROMPT,
+  fastActions = false,
+  systemPrompt = fastActions
+    ? "Choose one action using the latest screen and earlier outcomes. Verify success before finishing. Return only the action JSON."
+    : DEFAULT_SYSTEM_PROMPT,
   historyLimit = 8,
   progress = false,
 } = {}) {
   if (!baseUrl || !model) throw new TypeError("chat policy requires baseUrl and model");
   if (!["tool", "json", "token"].includes(mode)) throw new TypeError(`unsupported chat policy mode: ${mode}`);
+  if (fastActions && mode !== "json") throw new TypeError("fastActions requires json mode");
+  const format = {
+    tool: "Call take_action exactly once.",
+    json: fastActions
+      ? 'Return one JSON object only: {"name":"available action name","arguments":{}}.'
+      : 'Return one JSON object: {"name":"available action name","arguments":{},"thought":"optional brief explanation","notes":"optional replacement notes","claim":{"status":"working or complete","evidence":"brief observed evidence"}}.',
+    token: "Return exactly one available action character. No explanation or notes.",
+  }[mode];
   const url = chatUrl(baseUrl);
+  const drainTail = fastActions ? createTailDrainer() : undefined;
 
   async function decide({ observation, actions = observation?.actions, history = [], historyForPrompt = history, instruction, budget = {}, notes = "", feedback = null, guidance = null, signal }) {
     signal?.throwIfAborted();
@@ -118,18 +157,12 @@ export function createChatPolicy({
     }
     const deadlineMs = budget.decisionMs ?? 30000;
     if (!(deadlineMs > 0)) throw Object.assign(new InferenceError("decision time budget exhausted", { errorType: "deadline", retryable: false }), { code: "deadline" });
-    const format = mode === "tool"
-      ? "Call take_action exactly once."
-      : mode === "json"
-        ? 'Return one JSON object: {"name":"available action name","arguments":{},"thought":"optional brief explanation","notes":"optional replacement notes","claim":{"status":"working or complete","evidence":"brief observed evidence"}}.'
-        : "Return exactly one available action character. No explanation or notes.";
     const prompt = buildDecisionPrompt({ observation, actions, historyForPrompt, instruction, budget,
-      notes, feedback, guidance, historyLimit, deadlineMs, format });
-    const schema = decisionSchema(actions);
+      notes, feedback, guidance, historyLimit, deadlineMs, format, fastActions });
     const body = {
       model,
       stream: true,
-      stream_options: { include_usage: true },
+      ...(!fastActions ? { stream_options: { include_usage: true } } : {}),
       max_tokens: mode === "token" ? 1 : maxOutputTokens,
       temperature,
       ...(thinking ? { thinking } : {}),
@@ -144,7 +177,7 @@ export function createChatPolicy({
         ] },
       ],
       ...(mode === "tool" ? {
-        tools: [{ type: "function", function: { name: "take_action", description: "Choose one available environment action and optionally update episode notes.", parameters: schema } }],
+        tools: [{ type: "function", function: { name: "take_action", description: "Choose one available environment action and optionally update episode notes.", parameters: decisionSchema(actions) } }],
         tool_choice: { type: "function", function: { name: "take_action" } },
       } : {}),
       ...(mode === "json" ? { response_format: { type: "json_object" } } : {}),
@@ -154,6 +187,7 @@ export function createChatPolicy({
     let usage = null;
     let status = null;
     let finishReason = null;
+    let ready;
     try {
       for await (const event of streamChat({
         url,
@@ -162,12 +196,21 @@ export function createChatPolicy({
         body: JSON.stringify(body),
         signal,
         deadlineMs,
+        drainTail,
         apiKey,
         onStatus: value => { status = value; },
         onUsage: value => { usage = value; },
       })) {
         finishReason = event.finishReason ?? finishReason;
-        if (typeof event.delta.content === "string") content += event.delta.content;
+        if (typeof event.delta.content === "string") {
+          content += event.delta.content;
+          // Nested arguments and quoted braces can close before the object.
+          // Parse the entire response accumulated so far, never a substring.
+          if (fastActions && finishReason !== "length" && event.delta.content.trimEnd().endsWith("}")) {
+            ready = parseDecision(content, actions, true);
+            if (ready) break;
+          }
+        }
         for (const delta of event.delta.tool_calls ?? []) {
           const index = delta.index ?? 0;
           const call = calls.get(index) ?? { name: "", arguments: "" };
@@ -187,7 +230,11 @@ export function createChatPolicy({
         }
         result = parseDecision(call.arguments, actions);
       } else if (mode === "json") {
-        result = parseDecision(content, actions);
+        result = ready ?? parseDecision(content, actions);
+        if (fastActions) {
+          try { validateAction(result.action, actions); }
+          catch (error) { throw new InferenceError(error.message, { errorType: "invalid_action" }); }
+        }
       } else {
         const name = content.trim();
         if (!actions.some(action => action.name === name)) {
@@ -195,6 +242,7 @@ export function createChatPolicy({
         }
         result = { action: { name, arguments: {} } };
       }
+      signal?.throwIfAborted();
       return { ...result, usage, model };
     } catch (error) {
       signal?.throwIfAborted();

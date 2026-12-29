@@ -19,6 +19,19 @@ npm run demo:redbird
 
 This probe runs RedBird on the initial Chromium screenshot and the goal `Blue > Red > Blue`. It dispatches the selected S0 slot to a scripted label controller. Both slots use the same script so you can reproduce the test without backend credentials. On a local CPU run the two estimates were 0.748 for `qwen/qwen3.8-omni-flash` and 0.617 for `gpt-6.1-sol`. The second controller slot was selected and the browser received all three clicks in order. These are independent model scores for one input, not measured success rates. The test does not compare the two remote models.
 
+## Choosing a device
+
+The checkpoint uses CUDA when available and CPU otherwise. Set `REDBIRD_DEVICE` for the CLI or pass `device` to `createRedBirdRouter` to override that choice. On an Apple Silicon Mac with PyTorch MPS support and sufficient unified memory, try `REDBIRD_DEVICE=mps npm run demo:redbird`. Keep the router alive across goals to amortize loading the weights. MPS can take longer to initialize, and floating-point results can vary slightly across devices.
+
+To compare devices on the same task, run the following commands separately on a compatible machine.
+
+```sh
+REDBIRD_DEVICE=cpu npm run demo:redbird -- --profile
+REDBIRD_DEVICE=mps npm run demo:redbird -- --profile
+```
+
+`loadMs` measures worker startup through checkpoint readiness. `firstMs` measures the initial ranking on a 640 × 360 Chromium screenshot. After checking the three scripted clicks, the probe replays each post-click screenshot with the same initial text and candidate list. Each replay forces a fresh ranking with the loaded model. `warmMs` reports those three durations. The timings exclude browser launch, screen capture and controller execution. The probe keeps the screenshots in memory.
+
 ## Route real vision requests
 
 Use a streaming chat endpoint with image and JSON response support. Set `REA_BASE_URL` and, when needed, `REA_API_KEY`. List the compatible deployments you actually have. Each entry maps one RedBird vocabulary label to your endpoint's name for the corresponding backend. Omit `=deployment` if they match. Only the chosen S0 backend receives an action request. A configured S2 also receives screen data.
@@ -56,7 +69,9 @@ try {
 
 The SDK also works with REA's asynchronous `systems.system1` module factory using `{ type: "module", options: { module: "nanoskydive/routers/redbird", models } }`. Use one router per session. The Python worker loads once and receives the goal, first image, visible text, available action names, most recent action, feedback and any planner directive. Raw microphone samples stay in the speech or native policy path.
 
-The first decision waits for the ranking. Later decisions reuse it while a single background refresh runs, by default starting eight steps after its source frame. A changed candidate set or new goal forces a new ranking. A stale result cannot select a controller for the next goal. Cancellation invalidates pending input immediately. An already running forward pass may still consume compute before the worker accepts a new request.
+The first decision waits for a ranking. The fast controller then keeps acting while the router checks for changes every eight steps by default. At most one background refresh runs at a time. When the encoded frame and every other field sent to RedBird are identical to the last scored request, the router skips inference. `sourceStep` stays at the last actual inference, and `onRanking` fires only for fresh results. A new goal or a changed set of eligible candidates starts with a fresh ranking, even on an unchanged screen.
+
+Cancellation invalidates pending input immediately. The worker reads cancellations during inference and checks them between vision and language blocks. A kernel already running can still finish. The next request uses the same loaded checkpoint and cannot receive a score from the superseded request.
 
 ## Scope and license
 

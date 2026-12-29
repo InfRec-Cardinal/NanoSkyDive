@@ -15,9 +15,14 @@ const deadlineError = message => Object.assign(new Error(message), { code: "dead
 async function bounded(operation, timeoutMs, signal) {
   signal.throwIfAborted();
   if (timeoutMs <= 0) throw deadlineError("operation duration budget exhausted");
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(deadlineError(`operation exceeded ${Math.ceil(timeoutMs)} ms`)), Math.max(1, timeoutMs));
-  const requestSignal = AbortSignal.any([signal, controller.signal]);
+  // Reset, step and recording already share the episode deadline. Only
+  // allocate a second clock and signal for shorter controller budgets.
+  let timer, requestSignal = signal;
+  if (Number.isFinite(timeoutMs)) {
+    const controller = new AbortController();
+    timer = setTimeout(() => controller.abort(deadlineError(`operation exceeded ${Math.ceil(timeoutMs)} ms`)), Math.max(1, timeoutMs));
+    requestSignal = AbortSignal.any([signal, controller.signal]);
+  }
   let rejectAborted;
   const aborted = new Promise((resolve, reject) => {
     rejectAborted = () => reject(requestSignal.reason);
@@ -97,8 +102,6 @@ export async function runAsyncEpisode({
   const episodeTimer = setTimeout(() => lifetime.abort(deadlineError("episode duration budget exhausted")), maxDurationMs);
   const candidates = system0.map(({ id, kind, description }) => ({ id, kind: kind ?? "policy", ...(description === undefined ? {} : { description }) }));
   const history = [];
-  const thinkingIntervals = [];
-  const environmentIntervals = [];
   const usage = { system0: {}, system1: {}, system2: {} };
   const knownUsageCalls = { system0: 0, system1: 0, system2: 0 };
   const metrics = {
@@ -162,14 +165,26 @@ export async function runAsyncEpisode({
     advice: freshAdvice(), thinking: inFlight !== null, previousCandidateId, guidance: loopState.guidance,
     budget: { stepsRemaining: maxSteps - steps, remainingMs: remainingMs(), decisionMs: Math.min(decisionTimeoutMs, remainingMs()) },
   });
-  const recordTransition = record => bounded(() => onTransition(record), remainingMs(), episodeSignal);
+  const withinEpisode = operation => {
+    if (remainingMs() <= 0) throw deadlineError("episode duration budget exhausted");
+    return bounded(operation, Infinity, episodeSignal);
+  };
+  const recordTransition = record => withinEpisode(() => onTransition(record));
+
+  // At most one planner runs. The change in its cumulative busy time across
+  // a dispatch is the exact overlap, including any queued planner handoff.
+  const busyTime = at => metrics.thinkingMs + (inFlight ? at - inFlight.started : 0);
+  function finishThinking(request) {
+    if (inFlight !== request) return;
+    metrics.thinkingMs += now() - request.started;
+    inFlight = null;
+  }
 
   function launchThinking(input) {
     const id = `think-${++metrics.system2Calls}`;
     const controller = new AbortController();
-    const request = { id, sourceStep: input.step, controller, interval: { start: now(), end: null }, promise: null };
+    const request = { id, sourceStep: input.step, controller, started: now(), promise: null };
     inFlight = request;
-    thinkingIntervals.push(request.interval);
     emit("thinking", "submitted", { id, sourceStep: input.step });
     emit("thinking", "started", { id, sourceStep: input.step });
     const thinkingMs = Math.min(thinkingTimeoutMs, remainingMs());
@@ -187,8 +202,7 @@ export async function runAsyncEpisode({
         emit("thinking", error?.code === "deadline" ? "cancelled" : "failed", { id, sourceStep: input.step, reason: error?.code === "deadline" ? "thinking_timeout" : "thinking_error", error: error?.message ?? String(error) });
       })
       .finally(() => {
-        request.interval.end ??= now();
-        if (inFlight === request) inFlight = null;
+        finishThinking(request);
         if (!thinkAfterDispatch && !closed && !episodeSignal.aborted && queuedInput) {
           const next = queuedInput;
           queuedInput = null;
@@ -294,12 +308,12 @@ export async function runAsyncEpisode({
   try {
     emit("episode", "submitted", { mode, task, seed });
     episodeSignal.throwIfAborted();
-    current = transitionView(await bounded(requestSignal => environment.reset({ task, seed, signal: requestSignal }), remainingMs(), episodeSignal));
+    current = transitionView(await withinEpisode(requestSignal => environment.reset({ task, seed, signal: requestSignal })));
     metrics.resetMs = now();
     for (const candidate of system0) {
-      if (candidate.policy.reset) await bounded(requestSignal => candidate.policy.reset({ task, seed, environment: environment.id, signal: requestSignal }), remainingMs(), episodeSignal);
+      if (candidate.policy.reset) await withinEpisode(requestSignal => candidate.policy.reset({ task, seed, environment: environment.id, signal: requestSignal }));
     }
-    if (system2?.reset) await bounded(requestSignal => system2.reset({ task, seed, environment: environment.id, signal: requestSignal }), remainingMs(), episodeSignal);
+    if (system2?.reset) await withinEpisode(requestSignal => system2.reset({ task, seed, environment: environment.id, signal: requestSignal }));
     emit("episode", "started", { mode, task, seed });
     await recordTransition({ type: "reset", task, seed, ...current });
 
@@ -323,6 +337,7 @@ export async function runAsyncEpisode({
       const input = snapshot();
       if (!Array.isArray(input.actions) || input.actions.length === 0) throw new Error("environment exposed no available actions");
       const decisionStarted = now();
+      let routingMs = 0, policyMs = 0;
       let selected, candidate, decision, usesAdvice = false, directive = null;
       if (nodes && loopState.queue.length && recoveryFailing()) {
         emit("loop", "recovery_aborted", { remaining: loopState.queue.length });
@@ -344,13 +359,23 @@ export async function runAsyncEpisode({
           captureUsage("system1", error);
           throw error;
         });
+        routingMs = now() - decisionStarted;
         captureUsage("system1", selected);
         candidate = system0.find(item => item.id === selected.candidateId);
         if (!candidate) throw new Error(`System 1 selected unavailable capability ${JSON.stringify(selected.candidateId)}`);
         usesAdvice = Boolean(input.advice && (selected.usedAdvice === true || selected.candidateId === input.advice.candidateId));
         emit("routing", "completed", { id: routeId, candidateId: candidate.id, kind: candidate.kind ?? "policy", reason: selected.reason ?? null, thinking: inFlight !== null, adviceId: input.advice?.id ?? null, usesAdvice });
+        // Routing can outlast several frames. Use the latest completed sample
+        // for both S0 and dispatch, without waiting for an extra capture.
+        episodeSignal.throwIfAborted();
+        const newer = environment.latestObservation?.(input.observation);
+        if (newer) {
+          input.observation = current.observation = newer;
+          input.actions = newer.actions ?? environment.actions;
+        }
         metrics.system0Calls += 1;
         directive = usesAdvice ? input.advice?.directive ?? null : null;
+        const policyStart = now();
         decision = await bounded(requestSignal => candidate.policy.decide({
           ...input,
           instruction: directive === null ? input.instruction : `${input.instruction}\n\nSystem2 directive for this action: ${typeof directive === "string" ? directive : JSON.stringify(directive)}`,
@@ -359,6 +384,7 @@ export async function runAsyncEpisode({
           captureUsage("system0", error);
           throw error;
         });
+        policyMs = now() - policyStart;
         captureUsage("system0", decision);
       }
       const usedAdvice = Boolean(input.advice && (usesAdvice || decision.usedAdvice === true));
@@ -394,12 +420,14 @@ export async function runAsyncEpisode({
       previousCandidateId = candidate.id;
       metrics.firstActionMs ??= now();
       metrics.firstActionAfterResetMs ??= metrics.firstActionMs - metrics.resetMs;
-      const environmentInterval = { start: now(), end: null };
-      environmentIntervals.push(environmentInterval);
+      const dispatchStart = now();
+      const busyAtDispatch = busyTime(dispatchStart);
+      const thinkingAtDispatch = inFlight !== null;
+      let environmentMs;
       emit("action", "started", { id: actionId, candidateId: candidate.id, kind: candidate.kind ?? "policy", action, thinking: inFlight !== null });
       let next;
       try {
-        next = transitionView(await bounded(requestSignal => {
+        next = transitionView(await withinEpisode(requestSignal => {
           const execution = environment.step(action, { observation: input.observation, signal: requestSignal, reasoning: { thought: decision.thought ?? null, route: selected, adviceId: usedAdvice ? input.advice.id : null } });
           // Dispatch System0 first. Busy background requests are skipped, not queued;
           // their completion can publish advice but cannot start another request.
@@ -410,12 +438,15 @@ export async function runAsyncEpisode({
             launchThinking(thinkingInput);
           }
           return execution;
-        }, remainingMs(), episodeSignal));
+        }));
       } catch (error) {
         emit("action", episodeSignal.aborted ? "cancelled" : "failed", { id: actionId, candidateId: candidate.id, error: error?.message ?? String(error) });
         throw error;
       } finally {
-        environmentInterval.end = now();
+        const dispatchEnd = now();
+        environmentMs = dispatchEnd - dispatchStart;
+        metrics.environmentMs += environmentMs;
+        metrics.overlapMs += Math.min(environmentMs, busyTime(dispatchEnd) - busyAtDispatch);
       }
       steps += 1;
       controllerSteps += 1;
@@ -432,8 +463,8 @@ export async function runAsyncEpisode({
         ...(decision.review ? { review: decision.review } : {}),
         usage: decision.usage ?? null,
         nodes: loopTrace ?? (nodes && candidate.kind === "recover" ? { versions: configVersions(nodes), recover: { remaining: loopState.queue.length } } : null),
-        async: { mode, thinkingAtRoute: input.thinking, thinkingAtDispatch: thinkingIntervals.some(interval => interval.start <= environmentInterval.start && (interval.end === null || interval.end >= environmentInterval.start)), adviceId: usedAdvice ? input.advice.id : null },
-        timing: { decisionMs: decisionEnded - decisionStarted, environmentMs: environmentInterval.end - environmentInterval.start, observationAgeAtDispatchMs: Number.isFinite(input.observation.timestampMs) ? Math.max(0, dispatchAt - input.observation.timestampMs) : null },
+        async: { mode, thinkingAtRoute: input.thinking, thinkingAtDispatch, adviceId: usedAdvice ? input.advice.id : null },
+        timing: { routingMs, policyMs, decisionMs: decisionEnded - decisionStarted, environmentMs, observationAgeAtDispatchMs: Number.isFinite(input.observation.timestampMs) ? Math.max(0, dispatchAt - input.observation.timestampMs) : null },
       };
       current = next;
       history.push({ ...record, observation: observationSummary(input.observation), nextObservation: observationSummary(next.observation) });
@@ -450,8 +481,8 @@ export async function runAsyncEpisode({
     queuedInput = null;
     if (inFlight) {
       emit("thinking", "cancelled", { id: inFlight.id, sourceStep: inFlight.sourceStep, reason: "episode_ended" });
-      inFlight.interval.end ??= now();
       inFlight.controller.abort(new Error("episode ended"));
+      finishThinking(inFlight);
     }
     if (latestAdvice && !latestAdvice.applied) emit("thinking", "stale", { id: latestAdvice.id, sourceStep: latestAdvice.sourceStep, reason: "episode_ended" });
     if (pendingAdvice) emit("thinking", "stale", { id: pendingAdvice.id, sourceStep: pendingAdvice.sourceStep, reason: "episode_ended" });
@@ -468,13 +499,6 @@ export async function runAsyncEpisode({
     activeEnvironments.delete(environment);
   }
 
-  for (const interval of thinkingIntervals) metrics.thinkingMs += interval.end - interval.start;
-  for (const execution of environmentIntervals) {
-    metrics.environmentMs += execution.end - execution.start;
-    for (const thinking of thinkingIntervals) {
-      metrics.overlapMs += Math.max(0, Math.min(execution.end, thinking.end) - Math.max(execution.start, thinking.start));
-    }
-  }
   const usageTotal = {};
   for (const value of Object.values(usage)) sumUsage(usageTotal, value);
   const decisionCalls = metrics.system0Calls + metrics.system2Calls + (system1 ? metrics.system1Calls : 0);

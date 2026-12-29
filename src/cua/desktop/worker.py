@@ -32,20 +32,29 @@ def focus_reader():
     return focused_window
 
 
-def capture(screen, mouse, focus):
+def capture(screen, mouse, focus, cache=None):
     from PIL import Image
 
     monitor = screen.primary_monitor
     width, height = monitor["width"], monitor["height"]
     focused, pointer = focus(), mouse.position
     shot = screen.grab(monitor)
-    image = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    surface = dict(width=width, height=height, left=monitor["left"], top=monitor["top"],
+                   focusedId=focused, pointer=pointer)
+    # MSS owns a fresh bytearray per grab. Compare before scaling or encoding,
+    # but always report the current pointer, focus and monitor origin.
+    frame = (shot.size, width, height, shot.raw)
+    if cache is not None and cache.get("frame") == frame:
+        return dict(unchanged=True, **surface)
+    image = Image.frombytes("RGB", shot.size, shot.raw, "raw", "BGRX")
     if image.size != (width, height):
         image = image.resize((width, height))
     data = io.BytesIO()
     image.save(data, "JPEG", quality=80)
-    return dict(jpeg=base64.b64encode(data.getvalue()).decode(), width=width, height=height,
-                left=monitor["left"], top=monitor["top"], focusedId=focused, pointer=pointer)
+    jpeg = base64.b64encode(data.getvalue()).decode()
+    if cache is not None:
+        cache["frame"] = frame
+    return dict(jpeg=jpeg, **surface)
 
 
 def key_code(part, keys):
@@ -110,7 +119,8 @@ def main(mode):
     if mode == "screen":
         from mss import MSS
         with MSS() as screen:
-            serve(lambda _: capture(screen, pointer, focus))
+            cache = {}
+            serve(lambda _: capture(screen, pointer, focus, cache))
     elif mode == "input":
         keypad = keyboard.Controller()
         serve(lambda req: dispatch(req, pointer, keypad, mouse.Button.left, keyboard.Key, focus))

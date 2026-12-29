@@ -30,17 +30,21 @@ from worker import serve, capture, dispatch
 from contextlib import contextmanager
 
 class TestImage:
-    size = (640, 400)
+    def __init__(self, mode, size, raw, *args):
+        self.size, self.raw = size, raw
     def resize(self, size):
         self.size = size
         return self
     def save(self, file, fmt, quality):
-        assert self.size == (320, 200) and fmt == "JPEG"
-        file.write(b"image")
+        assert self.size == (monitor["width"], monitor["height"]) and fmt == "JPEG"
+        file.write(self.raw)
 
-sys.modules["PIL"] = NS(Image=NS(frombytes=lambda *args: TestImage()))
-screen = NS(primary_monitor=dict(width=320, height=200, left=-320, top=10),
-            grab=lambda _: NS(size=(640,400), bgra=b""))
+sys.modules["PIL"] = NS(Image=NS(frombytes=TestImage))
+monitor = dict(width=320, height=200, left=-320, top=10)
+state = dict(pixels="image", size=(640, 400), focus=7, pointer=(4, 5))
+screen = NS(primary_monitor=monitor,
+            grab=lambda _: NS(size=state["size"], raw=bytearray(state["pixels"], "ascii")))
+cache = {}
 focus = lambda: 7
 @contextmanager
 def pressed(*modifiers):
@@ -56,7 +60,12 @@ def handle(req):
     keyboard = NS(pressed=pressed, tap=lambda k: events.append(["tap", k]),
                   type=lambda s: events.append(["type", s]))
     if sys.argv[2] == "screen":
-        return capture(screen, mouse, focus)
+        if req["op"] == "set":
+            state.update(req.get("state", {}))
+            monitor.update(req.get("monitor", {}))
+            return {}
+        mouse.position = state["pointer"]
+        return capture(screen, mouse, lambda: state["focus"], cache)
     result = dispatch(req, mouse, keyboard, "left", NS(ctrl="ctrl", left="left"), focus)
     return dict(**result, events=events, pointer=mouse.position)
 serve(handle)
@@ -105,6 +114,29 @@ test("desktop stops the episode on changed focus or manual pointer movement", as
     assert.equal(result.committed, false);
     assert.deepEqual(result.events, []);
   }
+});
+
+test("desktop reuses only identical pixels and dimensions while refreshing control state", async t => {
+  const { driver, frame, workers } = await fixture(t);
+  const update = async (state, monitor) => {
+    await workers.screen.request({ op: "set", state, monitor });
+    return driver.capture();
+  };
+  const still = await update({ focus: 9, pointer: [10, 20] }, { left: 25 });
+  assert.equal(still.jpeg, frame.jpeg);
+  assert.equal(still.jpegBase64, frame.jpeg.toString("base64"));
+  assert.equal(still.focusedId, 9);
+  assert.deepEqual(still.pointer, [10, 20]);
+  assert.equal(still.left, 25);
+  const changed = await update({ pixels: "imagE" });
+  assert.deepEqual(changed.jpeg, Buffer.from("imagE"));
+  assert.equal(changed.jpegBase64, changed.jpeg.toString("base64"));
+  const resized = await update({}, { width: 640, height: 400 });
+  assert.notEqual(resized.jpeg, changed.jpeg);
+  assert.deepEqual([resized.width, resized.height], [640, 400]);
+  const rotated = await update({ size: [400, 640] });
+  assert.notEqual(rotated.jpeg, resized.jpeg);
+  assert.equal((await driver.capture()).jpeg, rotated.jpeg);
 });
 
 test("desktop cancels a pending input after the proposal and before the worker receives it", async t => {

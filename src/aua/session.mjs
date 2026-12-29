@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as yieldTurn } from "node:timers/promises";
 import { runAsyncEpisode } from "../framework/async-runtime.mjs";
 
 const controls = [
@@ -8,23 +8,40 @@ const controls = [
 
 // Capture never waits on planning or dispatch. Keep one latest image and the audio
 // since the previous read, so a slow controller skips images without replaying speech.
-function startPerception(driver, intervalMs, emit) {
+function startPerception(driver, intervalMs, emit, captureWhenIdle) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   let started = 0, latest, failure, audio = [], audioBytes = 0;
   let changed = Promise.withResolvers();
+  // One producer for both background sampling and post-input refreshes.
+  // Requests arriving during a capture are coalesced into the *next* capture.
+  let sampling = captureWhenIdle, requested = captureWhenIdle, wake;
   const running = (async () => {
+    let due = 0;
     try {
       while (!signal.aborted) {
+        if (!requested) {
+          let timer;
+          await new Promise(resolve => {
+            wake = resolve;
+            if (sampling) timer = setTimeout(resolve, Math.max(0, due - performance.now()));
+          });
+          clearTimeout(timer);
+          wake = undefined;
+        }
+        // Let stop, speech and deadlines run even with synchronous drivers.
+        if (requested) await yieldTurn();
+        if (!sampling || signal.aborted) continue;
+        requested = false;
         const sequence = ++started;
         const before = performance.now();
+        due = before + intervalMs;
         const sample = await driver.capture({ signal });
         if (signal.aborted) break;
         latest = { ...sample, sequence, timestampMs: Date.now() };
-        emit({ type: "frame", sequence, timestampMs: latest.timestampMs });
+        emit({ type: "frame", sequence, timestampMs: latest.timestampMs, captureMs: performance.now() - before });
         changed.resolve();
         changed = Promise.withResolvers();
-        await sleep(Math.max(0, intervalMs - (performance.now() - before)), null, { signal });
       }
     } catch (error) {
       if (!signal.aborted) failure = error;
@@ -32,15 +49,37 @@ function startPerception(driver, intervalMs, emit) {
       changed.resolve();
     }
   })();
+  function take(previous) {
+    const chunks = previous?.pcm.length ? [previous.pcm] : [];
+    while (audio.length && audio[0].atMs <= latest.timestampMs) {
+      const { pcm } = audio.shift();
+      chunks.push(pcm);
+      audioBytes -= pcm.length;
+    }
+    return { ...latest, pcm: Buffer.concat(chunks) };
+  }
   return {
-    barrier: () => started,
+    barrier(refresh) {
+      if (refresh) {
+        sampling = requested = true;
+        wake?.();
+      }
+      return started;
+    },
     push(pcm) {
       if (signal.aborted || !pcm.length) return;
       audio.push({ pcm, atMs: Date.now() });
       audioBytes += pcm.length;
       while (audioBytes > 16000 * 2 * 10 && audio.length > 1) audioBytes -= audio.shift().pcm.length;
     },
-    clear() { audio = []; audioBytes = 0; },
+    pause() {
+      audio = [];
+      audioBytes = 0;
+      if (!captureWhenIdle) {
+        sampling = requested = false;
+        wake?.();
+      }
+    },
     async read(after, request) {
       while (!latest || latest.sequence <= after) {
         request.throwIfAborted();
@@ -50,15 +89,12 @@ function startPerception(driver, intervalMs, emit) {
       }
       request.throwIfAborted();
       if (failure) throw failure;
-      const chunks = [];
-      while (audio.length && audio[0].atMs <= latest.timestampMs) {
-        const { pcm } = audio.shift();
-        chunks.push(pcm);
-        audioBytes -= pcm.length;
-      }
-      return { ...latest, pcm: Buffer.concat(chunks) };
+      return take();
     },
-    async close() { lifetime.abort(); await running; },
+    newer(frame) {
+      if (latest.sequence > frame.sequence) return take(frame);
+    },
+    async close() { lifetime.abort(); wake?.(); await running; },
   };
 }
 
@@ -69,17 +105,17 @@ function startPerception(driver, intervalMs, emit) {
  */
 export function createAuaSession({
   driver, system0, system1, system2, frameIntervalMs = 80,
+  captureWhenIdle = false, captureOnAction = driver.captureOnAction ?? false,
   onEvent = () => {}, onTransition = () => {}, ...budgets
 }) {
   let generation = 0, active, closed = false, writer = Promise.resolve();
   const receipts = [];
-  const stream = startPerception(driver, frameIntervalMs, onEvent);
-
+  const stream = startPerception(driver, frameIntervalMs, onEvent, captureWhenIdle);
   function stop(reason = "operator stopped") {
     if (!active) return;
     active.controller.abort(new Error(reason));
     active = undefined;
-    stream.clear();
+    stream.pause();
     onEvent({ type: "intent", status: "stopped", generation, reason });
   }
 
@@ -91,23 +127,29 @@ export function createAuaSession({
     const task = { instruction, generation: epoch };
     const emit = event => onEvent({ ...event, generation: epoch });
     const isCurrent = () => !closed && !controller.signal.aborted && generation === epoch;
-    const observe = async (after, signal) => {
-      const frame = await stream.read(after, signal);
+    const describe = frame => {
       const { sequence, timestampMs, jpeg, url, width, height, targets, focusedId } = frame;
       return {
         id: epoch + "/" + sequence, timestampMs, text: instruction, frame,
         state: { ...frame.state, screenText: frame.text, generation: epoch, url, width, height, targets, focusedId,
           recent: receipts.slice(-4) },
-        images: jpeg ? [{ name: "screen", mimeType: "image/jpeg", data: jpeg.toString("base64") }] : frame.images,
+        images: jpeg ? [{ name: "screen", mimeType: "image/jpeg",
+          data: frame.jpegBase64 ?? jpeg.toString("base64") }] : frame.images,
         actions: [...(frame.actions ?? driver.actions), ...controls],
       };
     };
+    const observe = async (after, signal) => describe(await stream.read(after, signal));
     const environment = {
       id: driver.id ?? "aua",
       async reset({ signal }) {
         // Do not start a replacement from a pre-commit frame of the previous goal.
         await writer;
-        return { observation: await observe(stream.barrier(), signal) };
+        signal.throwIfAborted();
+        return { observation: await observe(stream.barrier(true), signal) };
+      },
+      latestObservation({ frame }) {
+        const newer = stream.newer(frame);
+        return newer && describe(newer);
       },
       async step(action, { observation, signal }) {
         const { frame } = observation;
@@ -128,7 +170,8 @@ export function createAuaSession({
           const writing = writer.then(dispatch);
           writer = writing.catch(() => {});
           info = await writing;
-          after = stream.barrier();
+          signal.throwIfAborted();
+          after = stream.barrier(captureOnAction);
         }
         return { observation: await observe(after, signal), info,
           terminated: info.terminated, success: info.success };
@@ -140,7 +183,12 @@ export function createAuaSession({
       ...budgets, environment, system0, system1, system2, task, instruction,
       signal: controller.signal, onEvent: emit,
       onTransition: record => onTransition(record, task),
-    }).finally(() => { if (active === run) active = undefined; });
+    }).finally(() => {
+      if (active === run) {
+        active = undefined;
+        stream.pause();
+      }
+    });
     emit({ type: "intent", status: "started", instruction });
     return run.done;
   }

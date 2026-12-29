@@ -97,15 +97,20 @@ export class LineWorker {
     return ready;
   }
 
-  request(payload, timeoutMs = 10000, { canCommit } = {}) {
+  // Only workers that understand a second {cancel: id} line opt into cancelSignal.
+  // Keep the queue locked until they acknowledge the original request.
+  request(payload, timeoutMs = 10000, { canCommit, cancelSignal } = {}) {
     const id = `${++this.seq}`;
+    const cancel = () => this.proc.stdin.write(`${JSON.stringify({ cancel: id })}\n`);
     const run = () =>
       new Promise((resolve, reject) => {
         if (this.stopped) return reject(new Error(`${this.name} is stopped`));
         if (this.exited) return reject(new Error(`${this.name} is not running`));
         // A queued input can be superseded while the previous request runs.
-        if (canCommit && !canCommit()) return resolve({ committed: false, reason: "cancelled" });
+        if (cancelSignal?.aborted || (canCommit && !canCommit())) return resolve({ committed: false, reason: "cancelled" });
+        cancelSignal?.addEventListener("abort", cancel, { once: true });
         const timer = setTimeout(() => {
+          if (cancelSignal && !cancelSignal.aborted) cancel();
           this.pending.delete(id);
           reject(new Error(`${this.name} timeout after ${timeoutMs} ms`));
         }, timeoutMs);
@@ -127,7 +132,8 @@ export class LineWorker {
           reject(new Error(`${this.name} write failed: ${error.message}`));
         }
       });
-    const next = this.queue.then(run, run);
+    let next = this.queue.then(run, run);
+    if (cancelSignal) next = next.finally(() => cancelSignal.removeEventListener("abort", cancel));
     this.queue = next.catch(() => {});
     return next;
   }

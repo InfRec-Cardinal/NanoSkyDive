@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { setImmediate as tick } from "node:timers/promises";
-import { redBirdRoute } from "../src/routers/redbird.mjs";
+import { setImmediate as tick, setTimeout as sleep } from "node:timers/promises";
+import { createRedBirdRouter, redBirdRoute } from "../src/routers/redbird.mjs";
 
 const models = { a: "gpt-6.1-sol", b: "qwen/qwen3.8-omni-flash" };
 function request(step, options = {}) {
@@ -29,7 +33,9 @@ test("one RedBird refresh runs in parallel while the prior S0 keeps acting", asy
   const release = Promise.withResolvers();
   let calls = 0;
   const route = redBirdRoute({ models, refreshSteps: 2, rank: async () => ++calls === 1 ? choose("a") : release.promise });
-  for (let i = 0; i < 5; i++) assert.equal((await route(request(i))).candidateId, "a");
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await route(request(i, { feedback: { progress: i } }))).candidateId, "a");
+  }
   assert.equal(calls, 2);
   release.resolve(choose("b"));
   await tick();
@@ -37,6 +43,21 @@ test("one RedBird refresh runs in parallel while the prior S0 keeps acting", asy
   assert.equal(next.candidateId, "b");
   assert.equal(next.sourceStep, 2);
   assert.ok(next.usedAdvice);
+});
+
+test("unchanged RedBird refreshes reuse only a matching request from this goal", async () => {
+  const scored = [];
+  const route = redBirdRoute({
+    models, refreshSteps: 1, rank: async () => choose("a"),
+    onRanking: result => scored.push(result.sourceStep),
+  });
+  const page = { observation: { state: { screenText: "Search" }, images: [{ data: "bmV3" }] } };
+  const update = { ...page, feedback: { committed: false } };
+  for (const [step, options] of [[0], [1], [2, page], [3, update], [4, update], [0, update]]) {
+    await route(request(step, options));
+    await tick();
+  }
+  assert.deepEqual(scored, [0, 2, 3, 0]);
 });
 
 test("a superseded ranking never changes a new goal, even with identical text", async () => {
@@ -54,4 +75,43 @@ test("a superseded ranking never changes a new goal, even with identical text", 
   release.resolve(choose("a"));
   await assert.rejects(first, { name: "AbortError" });
   assert.deepEqual(published, ["b"]);
+});
+
+test("a goal change interrupts an active RedBird block and reuses the same worker", { timeout: 10000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), "redbird-cancel-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "redbird.py"), `
+import time
+from types import SimpleNamespace as Obj
+
+class RedBird:
+    model_ids = ["a", "b"]
+    def __init__(self, root, device):
+        self.marker = root / "started"
+        model = Obj(visual=Obj(blocks=[]), language_model=Obj(layers=[self]))
+        self.encoder = Obj(get_base_model=lambda: Obj(model=model))
+        self.interrupted = False
+    def register_forward_pre_hook(self, check):
+        self.check = check
+    def route(self, task_text, **kwargs):
+        if task_text == "old":
+            self.marker.touch()
+            try:
+                while True:
+                    self.check()
+                    time.sleep(0.01)
+            except InterruptedError:
+                self.interrupted = True
+                raise
+        assert self.interrupted
+        return dict(selected_model="b", scores=dict(b=0.7, a=0.4))
+`);
+  const router = await createRedBirdRouter({ root, models: { a: "a", b: "b" } });
+  t.after(router.close);
+  const old = router.route(request(0, { instruction: "old" }));
+  while (!existsSync(join(root, "started"))) await sleep(10, null, { signal: t.signal });
+  const cancelled = assert.rejects(old, { name: "AbortError" });
+  const current = await router.route(request(0, { instruction: "new" }));
+  await cancelled;
+  assert.equal(current.candidateId, "b");
 });

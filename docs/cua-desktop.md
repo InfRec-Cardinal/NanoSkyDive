@@ -4,6 +4,8 @@
 JPEG frames with MSS and Pillow. The second sends input through pynput. Both use REA's existing
 `LineWorker` transport. Frame capture continues while the input worker types.
 
+The worker keeps the last raw frame and compares its bytes and dimensions before JPEG encoding. With identical pixels the worker sends new focus, pointer and monitor metadata and reuses the previous image. The Node driver keeps its wire encoding and decoded Buffer. Treat `frame.jpeg` as read-only. At 1920 × 1080 the raw frame takes about 7.9 MiB. Changing screens still need a full encode. Run `npm run bench:desktop` with the Python environment below to measure both cases on synthetic frames.
+
 ## Run
 
 Use a desktop session with a visible display. This adapter targets macOS, Windows and Linux X11.

@@ -141,3 +141,102 @@ test("cancel on RUA calls stop even when step needs stop to return", { timeout: 
   await stopped.promise;
   assert.equal((await result).reason, "cancelled");
 });
+
+test("a goal and its receipts request fresh captures without a background timer tick", async t => {
+  let samples = 0, commits = 0;
+  const seen = [];
+  const session = createAuaSession({
+    ...options, frameIntervalMs: 60000, captureOnAction: true,
+    driver: {
+      actions: [{ name: "send" }],
+      capture() { samples++; return { state: { commits } }; },
+      dispatch() { commits++; return { committed: true }; },
+    },
+    system0: [{ id: "s0", policy: { decide({ step, observation }) {
+      seen.push(observation.state.commits);
+      return { action: step < 2 ? send : done };
+    } } }],
+  });
+  t.after(() => session.close());
+  assert.equal(samples, 0);
+  for (const goal of ["go", "resume"]) {
+    assert.equal((await session.setGoal(goal)).reason, "success");
+  }
+  assert.equal(samples, 6);
+  assert.deepEqual(seen, [0, 1, 2, 2, 3, 4]);
+});
+
+test("an in-flight capture started before a receipt cannot confirm the action", async t => {
+  const busy = Promise.withResolvers(), finish = Promise.withResolvers();
+  let pending = 0, maxPending = 0, sent = false, n = 0;
+  const observed = [];
+  const session = createAuaSession({
+    ...options, captureOnAction: true,
+    driver: {
+      actions: [{ name: "send" }],
+      async capture() {
+        const sample = { state: { sent } };
+        maxPending = Math.max(maxPending, ++pending);
+        if (++n === 2) { busy.resolve(); await finish.promise; }
+        pending--;
+        return sample;
+      },
+      async dispatch() { await busy.promise; sent = true; return { committed: true }; },
+    },
+    onEvent(e) { if (e.type === "receipt") setImmediate(finish.resolve); },
+    system0: [{ id: "s0", policy: { decide({ step, observation }) {
+      observed.push(observation.state.sent);
+      return { action: step === 0 ? send : done };
+    } } }],
+  });
+  t.after(() => { finish.resolve(); return session.close(); });
+  assert.equal((await session.setGoal("send")).reason, "success");
+  assert.deepEqual(observed, [false, true]);
+  assert.equal(maxPending, 1);
+});
+
+test("S0 gets the latest frame after slow routing, with each audio packet exactly once", async t => {
+  const updated = Promise.withResolvers();
+  let decision, dispatch;
+  const audio = [];
+  const session = createAuaSession({
+    ...options,
+    driver: {
+      actions: [{ name: "send" }], capture: () => ({}),
+      dispatch(action, { frame }) { dispatch = frame.sequence; return { committed: true }; },
+    },
+    onEvent(event) {
+      if (event.type !== "frame") return;
+      if (event.sequence === 1) session.audio(Buffer.from([1, 2]));
+      if (event.sequence === 2) { session.audio(Buffer.from([3, 4])); updated.resolve(); }
+    },
+    async system1({ step }) {
+      if (!step) await updated.promise;
+      return { candidateId: "s0" };
+    },
+    system0: [{ id: "s0", policy: { decide({ step, observation }) {
+      audio.push([...observation.frame.pcm]);
+      if (!step) decision = observation.frame.sequence;
+      return { action: step ? done : send };
+    } } }],
+  });
+  t.after(() => session.close());
+  assert.equal((await session.setGoal("send")).reason, "success");
+  assert.ok(decision >= 2);
+  assert.equal(dispatch, decision);
+  assert.deepEqual(audio, [[1, 2, 3, 4], []]);
+});
+
+test("immediate refresh yields to a queued stop even with a synchronous driver", async t => {
+  const session = createAuaSession({
+    ...options, captureOnAction: true,
+    driver: {
+      actions: [{ name: "send" }], capture: () => ({}),
+      dispatch() { setImmediate(() => session.stop()); return { committed: true }; },
+    },
+    system0: [{ id: "s0", policy: { decide: () => ({ action: send }) } }],
+  });
+  t.after(() => session.close());
+  assert.equal((await session.setGoal("go")).reason, "cancelled");
+  assert.equal(session.receipts.length, 1);
+});

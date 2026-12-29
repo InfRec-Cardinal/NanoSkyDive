@@ -12,7 +12,7 @@ const flag = { type: "boolean" }, value = { type: "string" };
 const { values: args } = parseArgs({ options: {
   url: value, desktop: flag, goal: value, model: value, planner: value, headed: flag, interactive: flag,
   arm: flag, redbird: value, native: flag, mic: flag, wav: value, partial: flag, language: value,
-  asr: value, help: flag, steps: value,
+  asr: value, help: flag, steps: value, profile: flag,
 } });
 if (args.help) {
   console.log(`nanoskydive [--url URL | --arm | --desktop] [--goal TEXT] [--headed] [--interactive]
@@ -25,6 +25,7 @@ if (args.help) {
   Voice:             --mic | --wav FILE [--asr MODEL] [--language zh] [--partial]
   Raw audio model:   --native --wav FILE | --native --mic
   Limits:            --steps COUNT
+  Timing:            --profile for per-step latency in milliseconds
   Terminal:          one new goal per line, stop to interrupt, quit to exit`);
   process.exit(0);
 }
@@ -45,7 +46,7 @@ async function systems() {
       throw new Error("RedBird requires at least two distinct --model labels separated by commas");
     }
     systems.system0 = backends.map(({ id, deployment }) => ({
-      id, kind: "vision", policy: createChatPolicy({ ...chat, model: deployment }),
+      id, kind: "vision", policy: createChatPolicy({ ...chat, fastActions: true, model: deployment }),
     }));
     if (args.planner) systems.system2 = createChatThinker({ ...chat, model: args.planner });
     const router = await createRedBirdRouter({
@@ -59,7 +60,7 @@ async function systems() {
   if (args.native) {
     systems.system0 = [{ id: "native", policy: createNativePolicy(), kind: "audio-video-action" }];
   } else if (args.model) {
-    const policy = createChatPolicy({ ...chat, model: args.model });
+    const policy = createChatPolicy({ ...chat, fastActions: true, model: args.model });
     systems.system0 = [{ id: "vision", policy, description: "Use screen pixels to operate the computer" }];
     if (!args.desktop) systems.system0.push(controls);
     systems.system1 = ({ advice }) => ({
@@ -92,12 +93,14 @@ async function run(page) {
     if (args.native && !args.mic && !args.wav) throw new Error("Pass --wav FILE or --mic for the native policy.");
     system = await systems();
     if (args.native && !await system.system0[0].policy.ready) throw new Error("Native worker failed to start.");
-    const driver = page ? await createBrowserDriver(page)
+    const pixels = Boolean(args.native || args.model || args.planner || args.redbird);
+    const driver = page ? await createBrowserDriver(page, { pixels })
       : await createDesktopDriver();
     let frames = 0, delivered = 0, trailing = 0, eof = false;
     session = createAuaSession({
       driver, ...system,
       frameIntervalMs: args.native ? 100 : 80,
+      captureOnAction: !args.native,
       maxSteps: Number(args.steps ?? (interactive ? 36000 : 100)),
       maxDurationMs: interactive ? 3600000 : 60000,
       onEvent(event) {
@@ -109,6 +112,12 @@ async function run(page) {
         }
       },
       onTransition(record) {
+        if (args.profile && record.type === "step") {
+          const { routingMs, policyMs, environmentMs, observationAgeAtDispatchMs } = record.timing;
+          console.log("Timing (ms)", JSON.stringify({ step: record.step, action: record.action.name,
+            route: +routingMs.toFixed(2), policy: +policyMs.toFixed(2), inputAndRefresh: +environmentMs.toFixed(2),
+            frameAge: observationAgeAtDispatchMs }));
+        }
         if (record.type === "step" && args.native && eof && !interactive && ++trailing >= 4) finish();
       },
     });

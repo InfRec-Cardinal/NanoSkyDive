@@ -76,13 +76,14 @@ function staleReason(frame, live, point) {
 }
 
 /** A single Playwright Page in CSS pixels. Its owner controls page/browser lifetime. */
-export async function createBrowserDriver(page) {
+export async function createBrowserDriver(page, { pixels = true } = {}) {
   let serial = 0;
   let closed = false;
 
   async function snapshot() {
     if (closed) throw new Error("Browser driver is closed");
     const surface = await page.evaluate(readSurface, { serial: ++serial, capture: true });
+    if (!pixels) return surface;
     const jpeg = await page.screenshot({ type: "jpeg", quality: 80, scale: "css" });
     return { ...surface, jpeg };
   }
@@ -128,5 +129,5 @@ export async function createBrowserDriver(page) {
     return { committed: true };
   }
 
-  return { id: "cua:browser", actions: browserActions, capture, dispatch, close() { closed = true; } };
+  return { id: "cua:browser", captureOnAction: true, actions: browserActions, capture, dispatch, close() { closed = true; } };
 }
