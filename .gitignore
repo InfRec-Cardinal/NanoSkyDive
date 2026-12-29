@@ -37,3 +37,6 @@ session-artifacts/
 # Editor and OS metadata
 ._*
 .DS_Store
+
+# External RedBird checkpoint
+RedBird-2B/

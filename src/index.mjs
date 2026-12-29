@@ -7,3 +7,4 @@ export { createNativePolicy } from "./cua/native.mjs";
 export { startVoice } from "./cua/voice.mjs";
 export { createRuaDriver } from "./rua/driver.mjs";
 export { createDesktopDriver } from "./cua/desktop.mjs";
+export { createRedBirdRouter } from "./routers/redbird.mjs";

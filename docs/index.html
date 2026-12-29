@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NanoSkyDive · Cardinal AI Lab</title>
+<meta name="description" content="Try changing a robot's destination mid-transfer. Explore NanoSkyDive, an Anything Using Agent framework for computers and robots.">
+<style>
+:root{--ink:#132f2c;--muted:#526965;--paper:#faf9f3;--line:#c1cdc5;--mint:#e8efe8;--red:#bd3619;--green:#006352;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.51 "Avenir Next","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
+main,header,footer{max-width:1216px;margin:auto;padding-inline:clamp(18px,4vw,54px)}
+header,footer,.brand,.tools,.tray,.panel-head,.readout,.intro,.switch,.link,.trace li,.stepbar,.layers h3{display:flex;align-items:center}
+header,.intro,.tray,.panel-head,.readout,footer{justify-content:space-between}
+header{height:74px;gap:12px}
+.brand{font-weight:650;gap:9px;letter-spacing:-.035em}
+.brand svg{width:37px;height:35px}
+.tools{gap:clamp(14px,3.2vw,32px)}
+a{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.link{gap:7px;text-decoration:none;font-weight:600;color:var(--ink);font-size:14px}
+.link svg{width:15px;height:15px}
+button{background:transparent;border:1px solid var(--ink);font:inherit;color:inherit;cursor:pointer;transition:background .13s,color .13s;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid #0c9481;outline-offset:4px}
+button:disabled{cursor:default}
+.switch{border:1px solid var(--line);border-radius:3px;padding:2px}
+.switch button{padding:3px 8px;font:13px/1.35 var(--mono);border:none}
+.switch button[aria-pressed=true]{background:var(--ink);color:#fff}
+.intro{padding:30px 0 26px;gap:22px;border-top:1px solid var(--ink);align-items:flex-end}
+h1{margin:0;font:normal clamp(53px,6.4vw,91px)/1.04 Georgia,"Times New Roman",serif;letter-spacing:-.06em}
+h1 i{color:var(--red);font-weight:400}
+.eyebrow,.readout,.tag,.trace small,footer,.station-label,.layers h3 b{font:12px/1.4 var(--mono);letter-spacing:.055em;text-transform:uppercase}
+.eyebrow{color:var(--green);margin-bottom:8px;font-weight:bold}
+.intro p{font-size:clamp(16px,1.62vw,20px);line-height:1.43;max-width:435px;margin:0 0 5px;letter-spacing:-.012em}
+.panel-head{padding:12px 19px;background:var(--ink);color:white;gap:10px}
+.panel-head h2{margin:0;font:600 16px/1.3 "Avenir Next","Helvetica Neue",sans-serif}
+.tag{display:flex;align-items:center;gap:9px;color:#dfefe9}
+.tag:before{content:"";display:block;background:#95dec3;width:7px;height:7px;border-radius:50%}
+.console{display:grid;grid-template-columns:minmax(0,1fr) 326px;border:1px solid var(--ink);border-top:0}
+.scene{display:flex;flex-direction:column;justify-content:center;background-color:#eef2eb;background-image:linear-gradient(#53776a0e 1px,transparent 1px),linear-gradient(90deg,#53776a0e 1px,transparent 1px);background-size:22px 22px;min-width:0}
+.scene svg{display:block;width:100%;margin:auto}
+.readout{padding:13px 17px;border-top:1px solid var(--line);background:var(--mint);font-size:12px;color:var(--muted);gap:10px}
+.readout strong{color:var(--ink);font-weight:600}
+.actions{border-left:1px solid var(--ink);padding:23px 24px 18px;display:flex;flex-direction:column}
+.actions h3{font-size:23px;font-weight:600;line-height:1.2;letter-spacing:-.035em;margin:0}
+.actions p{color:var(--muted);font-size:14px;line-height:1.45;margin:8px 0 17px}
+.actions fieldset{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border:none;margin:0;padding:0}
+.actions fieldset button{border-radius:3px;height:58px;font:500 24px/1 var(--mono);border:1.5px solid var(--ink);position:relative}
+.actions fieldset button:disabled{color:var(--muted);background:var(--mint);border-color:var(--line)}
+.actions fieldset button[aria-pressed=true]{color:white;background:var(--green);border-color:var(--green)}
+.actions fieldset button:not(:disabled):hover{background:var(--ink);color:white}
+.tray{gap:10px;margin:12px 0 19px}
+.tray button{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:3px;font-weight:600;width:50%;min-height:40px;font-size:15px}
+.tray svg{width:15px;height:15px}
+.tray button:hover{background:var(--mint)}
+#stop{background:var(--red);color:white;border-color:var(--red)}
+#stop:disabled{color:var(--red);background:#ffefe8;border-color:#e6baaa}
+#stop:hover:enabled{background:#902f19}
+.stepbar{border-top:1px solid var(--line);padding-top:15px;gap:9px}
+#led{width:9px;height:9px;border-radius:100%;background:var(--green)}
+#led.paused{background:var(--red)}
+#led.active{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.4}}
+#status{font-weight:650;font-size:16px;line-height:1.4}
+.trace{margin:8px 0 0;padding:0;height:81px;overflow:hidden;list-style:none;color:var(--muted)}
+.trace li{gap:12px;font-size:14px;height:27px;line-height:1.25}
+.trace small{font-size:12px;color:#627571}
+.trace li:first-child{color:var(--ink)}
+.layers{padding:24px 0 22px;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(14px,3vw,42px)}
+.layers h3{font-size:17px;line-height:1.3;margin:0 0 6px;gap:9px;letter-spacing:-.015em}
+.layers h3 b{font-size:15px;color:var(--red)}
+.layers p,.note{margin:0;font-size:14px;line-height:1.55;color:var(--muted)}
+.note{border-top:1px solid var(--line);padding:17px 0 12px}
+.note strong{color:var(--ink)}
+footer{font-size:12px;color:var(--muted);padding-top:16px;padding-bottom:24px;gap:8px}
+.station-label{font-size:22px;fill:#334c46;letter-spacing:0}
+.station .mark{opacity:0}
+.station.target .mark{opacity:1}
+.station.target text{fill:var(--green);font-weight:bold}
+.station.target .stripe{fill:var(--green)}
+@media(max-width:940px){.console{grid-template-columns:minmax(0,1fr) 282px}.actions{padding:20px 17px 12px}.intro{padding:22px 0}.intro p{max-width:365px}.readout{font-size:11px;padding:12px}.actions fieldset button{height:48px}}
+@media(max-width:770px){header{height:59px}.brand{font-size:15px}.intro{align-items:start;flex-direction:column;gap:9px;padding:20px 0}.intro p{font-size:16px;max-width:520px;margin:0}.console{grid-template-columns:1fr}.scene svg{max-height:340px}.actions{border-left:0;border-top:1px solid var(--ink);display:grid;grid-template-columns:1fr 1fr;column-gap:18px;grid-template-rows:auto auto 1fr}.actions p{margin:7px 0 13px;grid-column:1/3}.actions h3{grid-column:1/3;font-size:21px}.tray{grid-column:1;margin-bottom:4px}.stepbar{grid-column:2;grid-row:3;border-top:0;align-self:start;padding:0}.trace{grid-column:2;grid-row:3/5;padding-top:27px;height:114px;margin-top:0}.layers{grid-template-columns:1fr;gap:18px}.layers h3{margin-bottom:4px}.panel-head{padding:11px 13px}.panel-head h2{font-size:15px}.tag{font-size:11px}}
+@media(max-width:520px){header{gap:8px}.brand{gap:5px;font-size:14px}.brand svg{width:28px}.link{gap:4px;font-size:13px}.tools{gap:12px}.switch button{padding:3px 5px;font-size:12px}.intro{padding:14px 0 17px}.eyebrow{font-size:11px;margin-bottom:5px}.intro p{font-size:15px}.panel-head h2{font-size:14px}.panel-head{padding:11px}.tag{font-size:10px;gap:6px}.actions{display:block;padding:17px 15px 12px}.actions h3{font-size:20px}.tray{margin:10px 0 14px}.stepbar{border-top:1px solid var(--line);padding-top:11px}.trace{height:auto;min-height:51px;padding:0;margin-top:4px}.trace li:nth-child(3){display:none}.trace li{height:25px}.readout{font-size:10px;letter-spacing:0;padding:10px;gap:4px}.layers{padding-top:19px}.station-label{font-size:29px}.layers p,.note{font-size:14px}footer{font-size:10px;flex-wrap:wrap}}
+@media(max-width:380px){main,header,footer{padding-inline:12px}.tools{gap:7px}.panel-head h2{font-size:13px}.link svg{display:none}.brand svg{width:24px}.brand{font-size:13px}.tag{letter-spacing:0}.readout{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg aria-hidden="true" viewBox="0 0 44 40"><path fill="#bc361a" d="M2 6 23 14 15 2 36 10 41 20 33 19 22 36 18 21Z"/><path fill="#132f2c" d="m21 15 14-3-5 5 3 2-11 17 3-14Z"/><circle cx="31" cy="14.2" r="1.5" fill="#faf9f3"/></svg>Cardinal AI Lab</div>
+  <div class="tools">
+    <div class="switch" role="group" aria-label="Language / 语言"><button lang="en" data-lang="en">EN</button><button lang="zh" data-lang="zh">中文</button></div>
+    <a class="link" href="https://github.com/InfRec-Cardinal/NanoSkyDive" target="_blank" rel="noopener">GitHub <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+  </div>
+</header>
+<main>
+  <section class="intro">
+    <div><div class="eyebrow">AUA / Anything Using Agent</div><h1>Nano<i>Sky</i>Dive</h1></div>
+    <p data-en="One agent can use a computer or operate a robot through its control panel. Try changing its goal while it moves." data-zh="同一个智能体可以操作电脑，也可以通过控制台操纵机器人。试试在机械臂移动时改变目标。"></p>
+  </section>
+  <section aria-labelledby="demo">
+    <div class="panel-head"><h2 id="demo" data-en="CUA → RUA &nbsp; / &nbsp; Transfer arm" data-zh="CUA → RUA &nbsp; / &nbsp; 搬运机械臂"></h2><span class="tag" data-en="Browser simulation" data-zh="浏览器模拟"></span></div>
+    <div class="console">
+      <div class="scene">
+        <svg viewBox="0 0 780 384" role="img" aria-labelledby="graphic-title">
+          <title id="graphic-title" data-en="Gantry robot moving an orange package between stations A, B and C" data-zh="龙门机械臂在 A、B、C 三个工位之间移动橙色货箱"></title>
+          <defs>
+            <pattern id="ticks" width="13" height="12" patternUnits="userSpaceOnUse"><path stroke="#527068" d="M0 0v6"/></pattern>
+            <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9 9 0" stroke="#94aaa0" stroke-width="2"/></pattern>
+            <linearGradient id="steel"><stop stop-color="#7b938c"/><stop offset=".23" stop-color="#dde6df"/><stop offset=".38" stop-color="#fff"/><stop offset=".6" stop-color="#e6eee8"/><stop offset="1" stop-color="#829990"/></linearGradient>
+            <g id="dock">
+              <rect x="-84" y="319" width="168" height="7" rx="3" fill="#132f2c" opacity=".12"/>
+              <g stroke="#1d3935" stroke-width="2" fill="#91a69e">
+                <path d="M-68 299v20h25v-20m86 0v20h25v-20"/>
+                <rect x="-87" y="286" width="174" height="20" rx="3" fill="#d3ded6"/>
+                <path d="M-86 299H86v5h-172" fill="#99afa6" stroke="none"/>
+                <path d="M-76 286v-6h152v6" fill="#344f49"/>
+                <path d="M-68 288v8m136-8v8" stroke-width="5"/>
+              </g>
+            </g>
+            <g id="bolt"><circle r="4" fill="#34534c"/><path d="M-2 1 2-1" stroke="#cbd8d0"/></g>
+            <g id="rail-cap"><rect x="-10" y="45" width="20" height="50" rx="2" fill="#18342f"/><use href="#bolt" y="55"/><use href="#bolt" y="85"/></g>
+            <g id="station-base"><use href="#dock"/><path d="M-42 270v-61h84v61" fill="none" stroke="#9fb1a9" stroke-width="1.4" stroke-dasharray="7 6"/></g>
+          </defs>
+          <path d="M31 319H749" stroke="#8ba296"/>
+          <rect x="50" y="24" width="680" height="10" fill="url(#ticks)"/>
+          <path d="M50 33H730M148 21v15M390 21v15M632 21v15" stroke="#688279" stroke-width="1.5"/>
+          <g stroke="#132f2c" stroke-width="2">
+            <rect x="47" y="50" width="686" height="41" rx="2" fill="#afc3b9"/>
+            <rect x="48" y="56" width="684" height="16" fill="#f6f8ef"/>
+            <path d="M47 82h686" stroke-width="4"/>
+          </g>
+          <use href="#rail-cap" x="48"/><use href="#rail-cap" x="732"/>
+          <g id="docks" text-anchor="middle"></g>
+          <g id="cargo">
+            <rect x="-36" y="-67" width="72" height="66" rx="3" fill="#e5512e" stroke="#863019" stroke-width="2"/>
+            <path d="M-35-60H35M-35-10H35" stroke="#942f16" stroke-width="2"/>
+            <path d="M-30-58V-11M-26-58V-11M26-58V-11M30-58V-11" stroke="#bc371a" stroke-width="2"/>
+            <rect x="-17" y="-47" width="34" height="25" rx="1" fill="#fff8dd"/>
+            <path d="M-7-29v-11m-5 4 5-5 5 5M7-29v-11m-5 4 5-5 5 5M-13-27H13" fill="none" stroke="#ad3518" stroke-width="2"/>
+          </g>
+          <g id="carriage" stroke="#132f2c" stroke-width="2">
+            <rect id="piston" x="-12" y="89" width="24" height="50" fill="url(#steel)"/>
+            <path d="M-21 86V114L-17 120H17L21 114V86" fill="#b8cac1"/>
+            <path d="M-43 36H43L53 46V88L43 100H-43L-53 88V46Z" fill="#f9f9f0"/>
+            <path d="M-52 83H52V88L43 99H-43L-52 88Z" fill="#a9beb4"/>
+            <rect x="-31" y="49" width="62" height="24" rx="3" fill="#203e37"/>
+            <path d="M-20 55v12m7-12v12m7-12v12m7-12v12" stroke="#849f93" stroke-width="3.5"/>
+            <circle id="lamp" cx="18" cy="61" r="5.5" stroke="none" fill="#77e2b9"/>
+            <g stroke="none"><use href="#bolt" x="-42" y="50"/><use href="#bolt" x="42" y="50"/><use href="#bolt" x="-42" y="78"/><use href="#bolt" x="42" y="78"/></g>
+            <g id="claw">
+              <path id="fingers" fill="none" stroke-width="10" stroke-linejoin="round"/>
+              <path d="M-33-23H33L39-17V-4H-39V-17Z" fill="#c2d4ca"/>
+              <path d="M-30-21H30V-9H-30Z" fill="url(#hatch)" stroke="none"/>
+              <rect x="-27" y="-6" width="54" height="7" fill="#38584e"/>
+            </g>
+          </g>
+        </svg>
+        <div class="readout"><span><span data-en="Block" data-zh="货箱"></span> &nbsp;<strong id="block"></strong></span><span><span data-en="Gripper" data-zh="夹爪"></span> &nbsp;<strong id="grip"></strong></span><span><span data-en="Target" data-zh="目标"></span> &nbsp;<strong id="target"></strong></span></div>
+      </div>
+      <div class="actions">
+        <h3 data-en="Choose a destination" data-zh="选择目标工位"></h3>
+        <p data-en="Move the block, switch targets mid-transfer or stop the arm in place." data-zh="点击工位开始搬运。途中可切换目标，也可以让机械臂立即停下。"></p>
+        <fieldset id="choose" aria-label="Destination / 目标工位"><button>A</button><button>B</button><button>C</button></fieldset>
+        <div class="tray">
+          <button id="stop" disabled><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="currentColor" rx="1"/></svg><span data-en="Stop" data-zh="立即停止"></span></button>
+          <button id="reset"><svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 2v6h6M2 8a7 7 0 1 1 2 6"/></svg><span data-en="Reset" data-zh="重置"></span></button>
+        </div>
+        <div class="stepbar"><span id="led"></span><output id="status" aria-live="polite"></output></div>
+        <ol class="trace" id="trace"></ol>
+      </div>
+    </div>
+  </section>
+  <section class="layers" aria-label="REA architecture / REA 架构">
+    <div><h3><b>S2</b><span data-en="Plan in parallel" data-zh="异步规划"></span></h3><p data-en="A background planner reviews progress while the controller keeps acting." data-zh="后台规划器复核任务进展，前台控制器可以继续行动。"></p></div>
+    <div><h3><b>S1</b><span data-en="Route the task" data-zh="选择控制器"></span></h3><p><a href="https://huggingface.co/InfRec-Cardinal/RedBird-2B" target="_blank" rel="noopener">RedBird-2B</a><span data-en=" is an optional local router that ranks compatible model backends." data-zh=" 可在本地安装后接入路由层，为可用的候选模型排序。"></span></p></div>
+    <div><h3><b>S0</b><span data-en="Act and observe" data-zh="行动与观察"></span></h3><p data-en="A controller clicks a screen control or sends the robot a command, then reads the new state." data-zh="控制器点击界面控件，或直接向机器人发送命令，再读取新状态。"></p></div>
+  </section>
+  <p class="note"><strong data-en="About this demo. " data-zh="演示范围　"></strong><span data-en="The arm runs on scripted rules in your browser. It makes no model calls and controls no hardware. The separate native audio, video and action model in the repository recognizes two spoken colours, red and blue." data-zh="页面按预设规则模拟机械臂，不调用模型，也不控制实体设备。仓库另附原生音视频动作联合模型，仅训练了 red 和 blue 两种英文颜色口令。"></span></p>
+</main>
+<footer><span>Cardinal AI Lab</span><a id="guide" target="_blank" rel="noopener" data-en="Run locally ↗" data-zh="本地运行指南 ↗"></a></footer>
+<script>
+const $ = id => document.getElementById(id);
+const stations = { A: 148, B: 390, C: 632 };
+const controls = [...$("choose").querySelectorAll("button")];
+const prefersStill = matchMedia("(prefers-reduced-motion: reduce)");
+const choice = new URLSearchParams(location.search).get("lang");
+let language = choice || navigator.language;
+let state, generation = 0, timer = 0, step, entries;
+const t = (en, zh) => language === "zh" ? zh : en;
+
+$("docks").innerHTML = Object.entries(stations).map(([name, x]) => `
+  <g id="dock-${name}" class="station" transform="translate(${x} 0)">
+    <use href="#station-base"/>
+    <rect class="stripe" x="-42" y="290" width="84" height="5" fill="#859b92"/>
+    <g class="mark" fill="none" stroke="#006352" stroke-width="2">
+      <path d="M-56 231v-30h30M56 231v-30H26M-56 249v22h30M56 249v22H26"/>
+      <path d="M-27 366h54" stroke-width="4"/>
+    </g>
+    <text class="station-label" y="355">${name}</text>
+  </g>`).join("");
+
+function draw() {
+  const {x, y, held, block} = state;
+  $("carriage").setAttribute("transform", "translate(" + x + " 0)");
+  $("piston").setAttribute("height", y - 92);
+  $("claw").setAttribute("transform", "translate(0 " + y + ")");
+  const w = held ? 41 : 53;
+  $("fingers").setAttribute("d", "M0 -13H" + w + "V36M0 -13H-" + w + "V36");
+  $("cargo").setAttribute("transform", held ? "translate(" + x + " " + (y + 67) + ")" : "translate(" + stations[block] + " 280)");
+}
+
+function render() {
+  const {held, block, goal, paused, mode} = state;
+  const active = Boolean(goal);
+  $("block").textContent = held ? t("In transit","搬运中") : block;
+  $("grip").textContent = held ? t("Closed","闭合") : t("Open","张开");
+  $("target").textContent = goal || "—";
+  $("stop").disabled = !active;
+  $("led").className = paused ? "paused" : active ? "active" : "";
+  $("lamp").setAttribute("fill", paused ? "#ff967a" : "#77e2b9");
+  $("status").textContent = t(...mode);
+  controls.forEach(button => {
+    const name = button.textContent;
+    const selected = goal === name;
+    button.disabled = selected || (!active && !paused && !held && name === block);
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+    $("dock-" + name).classList.toggle("target", selected);
+  });
+  $("trace").replaceChildren(...entries.map(({n, label}) => {
+    const row = document.createElement("li");
+    const number = document.createElement("small");
+    number.textContent = String(n).padStart(2, "0");
+    row.append(number, t(...label));
+    return row;
+  }));
+  draw();
+}
+
+function record(en, zh) {
+  entries.unshift({ n: ++step, label: [en, zh] });
+  entries.length = Math.min(3, entries.length);
+  render();
+}
+
+function cancelMotion() {
+  generation++;
+  cancelAnimationFrame(timer);
+}
+
+function reset() {
+  cancelMotion();
+  state = {x: stations.B, y: 149, block: "A", held: false, goal: null, paused: false, mode: ["Ready to move", "等待指令"]};
+  entries = [];
+  step = 0;
+  record("Block at station A", "货箱位于 A 工位");
+}
+
+function halt() {
+  if (!state.goal) return;
+  cancelMotion();
+  const previous = state.goal;
+  state.goal = null;
+  state.paused = true;
+  state.mode = ["Stopped · Pick a target", "已停止 · 选择工位继续"];
+  record("Cancelled move to " + previous, "已取消前往 " + previous + " 的动作");
+}
+
+// New goals start at the current physical pose. An interrupted motion loses
+// its animation frame and cannot commit a grip or release after cancellation.
+function send(goal) {
+  cancelMotion();
+  const ticket = generation;
+  const {block, held, goal: previous} = state;
+  state.goal = goal;
+  state.paused = false;
+  state.mode = ["Moving to " + goal, "目标工位 " + goal];
+  if (previous) record("Target changed " + previous + " → " + goal, "目标变更 " + previous + " → " + goal);
+  else record("Target set to " + goal, "设定目标 " + goal);
+
+  const steps = [];
+  function move(axis, to, label) { steps.push({ axis, to, label }); }
+  function commit(fn) { steps.push({ fn }); }
+  if (!held && goal !== block) {
+    move("y", 149, ["Raising the arm", "抬起机械臂"]);
+    move("x", stations[block], ["Approaching " + block, "前往 " + block + " 工位"]);
+    move("y", 213, ["Lowering to grip", "下降抓取"]);
+    commit(() => { state.held = true; record("Gripped at " + block, "已在 " + block + " 抓取"); });
+  }
+  move("y", 149, ["Raising the arm", "抬起机械臂"]);
+  move("x", stations[goal], ["Moving to " + goal, "前往 " + goal + " 工位"]);
+  if (held || goal !== block) {
+    move("y", 213, ["Lowering to release", "下降放置"]);
+    commit(() => { state.held = false; state.block = goal; record("Released at " + goal, "已在 " + goal + " 放下"); });
+    move("y", 149, ["Raising the arm", "抬起机械臂"]);
+  }
+  commit(() => {
+    state.goal = null;
+    state.mode = ["Delivered to " + goal, "已送达 " + goal + " 工位"];
+    record("Confirmed at " + goal, "已确认货箱位于 " + goal);
+  });
+
+  function next() {
+    if (ticket !== generation) return;
+    const action = steps.shift();
+    if (!action) return;
+    if (action.fn) { action.fn(); next(); return; }
+    const {axis, to, label} = action;
+    const from = state[axis];
+    if (from === to) { next(); return; }
+    state.mode = label;
+    render();
+    const start = performance.now();
+    const duration = axis === "x" ? 360 + Math.abs(to - from) * 2.7 : 460;
+    function frame(now) {
+      if (ticket !== generation) return;
+      const u = Math.min(1, (now - start) / duration);
+      if (!prefersStill.matches || u === 1) {
+        state[axis] = from + (to - from) * u * u * (3 - 2 * u);
+        draw();
+      }
+      if (u < 1) timer = requestAnimationFrame(frame);
+      else next();
+    }
+    timer = requestAnimationFrame(frame);
+  }
+  next();
+}
+
+function localize(lang) {
+  language = lang.startsWith("zh") ? "zh" : "en";
+  document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+  document.querySelectorAll("[data-en]").forEach(el => { el.textContent = el.dataset[language]; });
+  document.querySelectorAll("[data-lang]").forEach(el => el.setAttribute("aria-pressed", el.dataset.lang === language));
+  $("guide").href = "https://github.com/InfRec-Cardinal/NanoSkyDive/blob/main/" + t("README.md", "README.zh-CN.md");
+  if (state) render();
+}
+document.querySelectorAll("[data-lang]").forEach(el => el.onclick = () => localize(el.dataset.lang));
+controls.forEach(button => button.onclick = () => send(button.textContent));
+$("stop").onclick = halt;
+$("reset").onclick = reset;
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") halt(); });
+localize(language);
+reset();
+</script>
+</body>
+</html>

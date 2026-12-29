@@ -6,6 +6,24 @@ NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度
 
 **AUA（Anything Using Agent）** 把操作电脑和使用机器人放进同一个控制循环。浏览器、桌面、机器人都提供观察、可用动作和执行回执。机器人有两种接入方式。RUA 直接调用驱动，CUA 则观察机器人控制台，通过点击按钮操作机器人。后者的演示中，智能体只看到页面，控制台负责把点击转换成机械臂命令。
 
+[在线体验](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh) · [魔搭创空间](https://modelscope.cn/studios/InfRec-Cardinal/NanoSkyDive) · [魔搭模型](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Hugging Face](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [发布版本](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+
+[![在机械臂搬运途中改令或停止，点击体验](docs/arm-zh.png)](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh)
+
+## 用 RedBird-2B 做 S1 路由
+
+`v0.6.0` 可用本地 [RedBird-2B](https://modelscope.cn/models/InfRec-Cardinal/RedBird-2B) 根据任务、截图和执行反馈给候选模型打分。首次选定 S0 后，默认每隔八步在后台更新评分。改口会让旧结果失效。它只在配置的模型后端中选择，按钮脚本和机械臂等专用控制器仍走各自的路由。
+
+[安装与接口说明](docs/redbird.md) · [Hugging Face 权重](https://huggingface.co/InfRec-Cardinal/RedBird-2B) · [模型独立许可](https://huggingface.co/InfRec-Cardinal/RedBird-2B/blob/main/LICENSE)
+
+安装浏览器依赖和模型后，运行 `npm run demo:redbird` 即可用真实路由权重、脚本控制器和本地 Chromium 验证派发。要接入真实后端，设置 `REA_BASE_URL`、`REA_API_KEY` 和 `REDBIRD_PYTHON`，再传入两个已部署的模型。
+
+```sh
+node scripts/nanoskydive.mjs --redbird "$REDBIRD_ROOT" \
+  --model "gpt-6.1-sol=$SOL_DEPLOYMENT,qwen/qwen3.8-omni-flash=$QWEN_DEPLOYMENT" \
+  --url "$PAGE_URL" --goal "Focus the search field" --headed
+```
+
 ## 本地运行
 
 需要 Node.js 22.19 及以上版本。前两个演示只访问本地 Chromium 页面，无需密钥、麦克风或实体设备。

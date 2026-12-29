@@ -6,6 +6,24 @@ NanoSkyDive is a computer-use agent built on the full [REA](https://github.com/I
 
 **AUA · Anything Using Agent** is the common interface. A browser, a desktop and a robot expose observations, supported actions and receipts. The same agent can use a robot directly through its driver (RUA) or operate its control panel with a mouse (CUA). In the panel demo, the agent reads the visible state and clicks four controls to carry a block from A to C. Only the panel talks to the robot.
 
+[Try the demo](https://infrec-cardinal.github.io/NanoSkyDive/) · [Hugging Face Space](https://huggingface.co/spaces/InfRec-Cardinal/NanoSkyDive) · [Hugging Face model](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Releases](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+
+[![Change a destination while the arm moves. Open the browser simulation.](docs/arm-en.png)](https://infrec-cardinal.github.io/NanoSkyDive/)
+
+## Route S0 controllers with RedBird-2B
+
+In `v0.6.0`, [RedBird-2B](https://huggingface.co/InfRec-Cardinal/RedBird-2B) can serve as S1. It uses the goal, screenshot and feedback to rank eligible model backends locally. After the initial ranking, a background refresh runs every eight steps by default. A new goal invalidates prior results. Scripted controls and the arm demo retain their own routes.
+
+[Setup and SDK](docs/redbird.md) · [ModelScope weights](https://modelscope.cn/models/InfRec-Cardinal/RedBird-2B) · [Separate model license](https://huggingface.co/InfRec-Cardinal/RedBird-2B/blob/main/LICENSE)
+
+After browser and checkpoint setup, run `npm run demo:redbird` to test the real router with scripted S0 controllers and Chromium. For live backends, configure `REA_BASE_URL`, `REA_API_KEY` and `REDBIRD_PYTHON`, then supply two compatible deployments.
+
+```sh
+node scripts/nanoskydive.mjs --redbird "$REDBIRD_ROOT" \
+  --model "gpt-6.1-sol=$SOL_DEPLOYMENT,qwen/qwen3.8-omni-flash=$QWEN_DEPLOYMENT" \
+  --url "$PAGE_URL" --goal "Focus the search field" --headed
+```
+
 ## Run locally
 
 Use Node.js 22.19+ and npm. The first two demos use local Chromium pages and require no credentials, microphone or hardware.

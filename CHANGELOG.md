@@ -1,6 +1,13 @@
 # Changelog
 
-REA is updated continuously; each release lists the platforms, robots and interfaces it adds.
+## 0.6.0 · NanoSkyDive
+
+- Introducing Anything Using Agent (AUA), with CUA as the default entry point, direct robot adapters and a simulated arm controlled through its browser interface.
+- Added [RedBird-2B routing](docs/redbird.md) for compatible S0 model backends, with asynchronous refresh and goal replacement.
+- Added streaming speech, browser and desktop input, a final pre-dispatch check, and a [trainable two-colour audio-visual policy](native/README.md).
+- Preserved the [original REA framework](REA.md) and its evaluation and robot tooling.
+
+## REA history
 
 ## 0.5.0
 

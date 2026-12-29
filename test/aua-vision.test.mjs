@@ -40,3 +40,39 @@ test("vision and planner receive real frames concurrently via streaming chat", {
   assert.ok(images.every(url => url?.startsWith("data:image/jpeg;base64,")));
   assert.notEqual(images[2], images[0]);
 });
+
+test("RedBird S1 controls the actual chat deployment through the CLI", { timeout: 20000 }, async t => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const folder = await mkdtemp(join(tmpdir(), "s1-test-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  // Tiny substitute for the external release package. demo:redbird tests the real weights.
+  await writeFile(join(folder, "redbird.py"), `
+class RedBird:
+    model_ids = ["a", "b"]
+    def __init__(self, root, device): pass
+    def route(self, task_text, candidate_models, images, **kwargs):
+        assert task_text == "Blue" and candidate_models == ["a", "b"]
+        assert images[0].read(2) == bytes([255, 216])
+        return dict(selected_model="b", scores=dict(b=0.7, a=0.4))
+`);
+  const calls = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    calls.push(JSON.parse(body).model);
+    const action = calls.length === 1 ? { name: "click", arguments: { x: 810, y: 570 } } : { name: "done", arguments: {} };
+    const data = { choices: [{ delta: { content: JSON.stringify(action) } }] };
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.end("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n");
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { stdout } = await promisify(execFile)(process.execPath,
+    ["scripts/nanoskydive.mjs", "--redbird", folder,
+      "--model", "a=one,b=two", "--goal", "Blue"],
+    { env: { ...process.env, REA_API_KEY: "", REA_BASE_URL: "http://127.0.0.1:" + server.address().port + "/v1" }, timeout: 15000 });
+  assert.match(stdout, /Browser received \[ 'blue' \]/);
+  assert.deepEqual(calls, ["two", "two"]);
+});
