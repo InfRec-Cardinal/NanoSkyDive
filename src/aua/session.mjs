@@ -1,0 +1,162 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { runAsyncEpisode } from "../framework/async-runtime.mjs";
+
+const controls = [
+  { name: "wait", description: "Observe again without an external action." },
+  { name: "done", description: "Finish this goal after verifying its outcome." },
+];
+
+// Capture never waits on planning or dispatch. Keep one latest image and the audio
+// since the previous read, so a slow controller skips images without replaying speech.
+function startPerception(driver, intervalMs, emit) {
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  let started = 0, latest, failure, audio = [], audioBytes = 0;
+  let changed = Promise.withResolvers();
+  const running = (async () => {
+    try {
+      while (!signal.aborted) {
+        const sequence = ++started;
+        const before = performance.now();
+        const sample = await driver.capture({ signal });
+        if (signal.aborted) break;
+        latest = { ...sample, sequence, timestampMs: Date.now() };
+        emit({ type: "frame", sequence, timestampMs: latest.timestampMs });
+        changed.resolve();
+        changed = Promise.withResolvers();
+        await sleep(Math.max(0, intervalMs - (performance.now() - before)), null, { signal });
+      }
+    } catch (error) {
+      if (!signal.aborted) failure = error;
+    } finally {
+      changed.resolve();
+    }
+  })();
+  return {
+    barrier: () => started,
+    push(pcm) {
+      if (signal.aborted || !pcm.length) return;
+      audio.push({ pcm, atMs: Date.now() });
+      audioBytes += pcm.length;
+      while (audioBytes > 16000 * 2 * 10 && audio.length > 1) audioBytes -= audio.shift().pcm.length;
+    },
+    clear() { audio = []; audioBytes = 0; },
+    async read(after, request) {
+      while (!latest || latest.sequence <= after) {
+        request.throwIfAborted();
+        signal.throwIfAborted();
+        if (failure) throw failure;
+        await changed.promise;
+      }
+      request.throwIfAborted();
+      if (failure) throw failure;
+      const chunks = [];
+      while (audio.length && audio[0].atMs <= latest.timestampMs) {
+        const { pcm } = audio.shift();
+        chunks.push(pcm);
+        audioBytes -= pcm.length;
+      }
+      return { ...latest, pcm: Buffer.concat(chunks) };
+    },
+    async close() { lifetime.abort(); await running; },
+  };
+}
+
+/**
+ * Anything Using Agent. A new goal starts a new REA episode against the same
+ * sensors and actuator. Older promises can settle, but cannot publish into it.
+ * Drivers must check canCommit synchronously at their last reversible boundary.
+ */
+export function createAuaSession({
+  driver, system0, system1, system2, frameIntervalMs = 80,
+  onEvent = () => {}, onTransition = () => {}, ...budgets
+}) {
+  let generation = 0, active, closed = false, writer = Promise.resolve();
+  const receipts = [];
+  const stream = startPerception(driver, frameIntervalMs, onEvent);
+
+  function stop(reason = "operator stopped") {
+    if (!active) return;
+    active.controller.abort(new Error(reason));
+    active = undefined;
+    stream.clear();
+    onEvent({ type: "intent", status: "stopped", generation, reason });
+  }
+
+  function setGoal(instruction) {
+    if (closed) throw new Error("session is closed");
+    stop("superseded");
+    const controller = new AbortController();
+    const epoch = ++generation;
+    const task = { instruction, generation: epoch };
+    const emit = event => onEvent({ ...event, generation: epoch });
+    const isCurrent = () => !closed && !controller.signal.aborted && generation === epoch;
+    const observe = async (after, signal) => {
+      const frame = await stream.read(after, signal);
+      const { sequence, timestampMs, jpeg, url, width, height, targets, focusedId } = frame;
+      return {
+        id: epoch + "/" + sequence, timestampMs, text: instruction, frame,
+        state: { ...frame.state, screenText: frame.text, generation: epoch, url, width, height, targets, focusedId,
+          recent: receipts.slice(-4) },
+        images: jpeg ? [{ name: "screen", mimeType: "image/jpeg", data: jpeg.toString("base64") }] : frame.images,
+        actions: [...(frame.actions ?? driver.actions), ...controls],
+      };
+    };
+    const environment = {
+      id: driver.id ?? "aua",
+      async reset({ signal }) {
+        // Do not start a replacement from a pre-commit frame of the previous goal.
+        await writer;
+        return { observation: await observe(stream.barrier(), signal) };
+      },
+      async step(action, { observation, signal }) {
+        const { frame } = observation;
+        const canCommit = () => isCurrent() && !signal.aborted;
+        if (action.name === "done") return { observation, terminated: true, success: true };
+        let info = { committed: false, reason: "wait" };
+        let after = frame.sequence;
+        if (action.name !== "wait") {
+          const dispatch = async () => {
+            if (!canCommit()) return { committed: false, reason: "superseded" };
+            const result = await driver.dispatch(action, { frame, canCommit, signal });
+            const receipt = { generation: epoch, frame: frame.sequence, action, ...result };
+            receipts.push(receipt);
+            if (receipts.length > 16) receipts.shift();
+            emit({ type: "receipt", ...receipt });
+            return result;
+          };
+          const writing = writer.then(dispatch);
+          writer = writing.catch(() => {});
+          info = await writing;
+          after = stream.barrier();
+        }
+        return { observation: await observe(after, signal), info,
+          terminated: info.terminated, success: info.success };
+      },
+    };
+    const run = { controller, generation: epoch, instruction };
+    active = run;
+    run.done = runAsyncEpisode({
+      ...budgets, environment, system0, system1, system2, task, instruction,
+      signal: controller.signal, onEvent: emit,
+      onTransition: record => onTransition(record, task),
+    }).finally(() => { if (active === run) active = undefined; });
+    emit({ type: "intent", status: "started", instruction });
+    return run.done;
+  }
+
+  return {
+    setGoal, stop,
+    audio(pcm) { if (active) stream.push(pcm); },
+    get current() { return active?.instruction ?? null; },
+    get receipts() { return [...receipts]; },
+    async close() {
+      if (closed) return;
+      closed = true;
+      const finishing = active?.done;
+      stop("session closed");
+      await Promise.all([finishing, writer, stream.close()]);
+      await driver.close?.();
+    },
+  };
+}

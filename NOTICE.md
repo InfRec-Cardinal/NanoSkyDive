@@ -1,5 +1,11 @@
 # Third-party notices
 
+NanoSkyDive integrates the [REA runtime](https://github.com/InfRec-Cardinal/REA) from InfRec-Cardinal under the MIT license. The original copyright and license remain in [LICENSE](LICENSE). The original framework guides are [REA.md](REA.md) and [REA.zh-CN.md](REA.zh-CN.md).
+
+The additional [native policy checkpoint](native/README.md) was trained for this project on locally synthesized colour commands and synthetic layouts. No speech recordings are distributed. The browser, desktop, voice and training integrations use separately installed software. See [package.json](package.json) and the dependency lists for [desktop](src/cua/desktop/requirements.txt), [voice](src/cua/voice/requirements.txt) and [native](native/requirements.txt).
+
+## Original REA notices
+
 REA is released under the MIT License (see [LICENSE](LICENSE)). It does not vendor third-party source code, model
 weights, simulators or datasets. The items below are adapted from, follow the interfaces of, or are installed alongside
 other projects; their own licenses apply to them.

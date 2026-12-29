@@ -20,8 +20,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements-pi05.txt -r requirements-lingbot-vla.txt
+      - run: npm install --no-package-lock
+      - run: npx playwright install --with-deps --no-shell chromium
       - run: npm test
       - run: npm run demo
+      - run: npm run demo:arm
+      - run: npm run demo:rea
       - run: npm run demo:framework -- --output "$RUNNER_TEMP/framework"
       - run: npm run demo:robots -- --output "$RUNNER_TEMP/robots"
       - run: npm run demo:routed -- --output "$RUNNER_TEMP/routed"
@@ -47,6 +51,17 @@ jobs:
       - run: python -m pip install -r requirements-pi05.txt -r requirements-lingbot-vla.txt
       - run: python -m unittest discover -s test
       - run: cd agent-vla-async && PYTHONPATH=src python -m unittest discover -s tests
+
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r native/requirements.txt
+      - run: python -m unittest discover -s native -v
 
   checks:
     runs-on: ubuntu-latest

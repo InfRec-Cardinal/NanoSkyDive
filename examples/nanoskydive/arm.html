@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NanoSkyDive · Arm console</title>
+<style>
+* { box-sizing: border-box }
+:root { --paper: #f6f5ee; --ink: #162728; --signal: #d84620; --grid: #d3d7cf }
+body { color: var(--ink); background: var(--paper); margin: 0; font: 15px/1.45 "Avenir Next", "Helvetica Neue", sans-serif }
+main { margin: 0 auto; padding: 0 5vw 4vh; max-width: 1080px }
+header, footer, section, .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+header, footer { padding: 18px 0; font: 12px/1.4 "SFMono-Regular", Consolas, monospace }
+header { border-bottom: 2px solid }
+header b { font: bold 21px/1 Georgia, serif; letter-spacing: -.8px }
+b span { color: var(--signal) }
+section { margin: 24px 0 18px }
+h1 { font: normal clamp(30px, 4vw, 46px)/1 Georgia, serif; letter-spacing: -1px; margin: 0 }
+output { color: #1e645b; font-weight: 600 }
+svg { display: block; width: 100%; background: #eef0e9; border-block: 1px solid var(--grid) }
+svg text { font: 17px "SFMono-Regular", monospace; fill: var(--ink) }
+.controls { margin: 20px 0 0 }
+fieldset { flex: 3; display: flex; margin: 0; padding: 0; gap: 8px; border: none }
+fieldset + fieldset { flex: 2; margin-left: 3vw }
+legend { font-size: 12px; margin-bottom: 5px; padding: 0 }
+button { flex: 1; padding: 12px 0; cursor: pointer; font: 600 16px "Avenir Next", sans-serif; background: transparent; color: inherit; border: 1px solid var(--ink); border-radius: 3px }
+button[aria-pressed=true] { color: var(--paper); background: var(--ink) }
+button:hover { box-shadow: inset 0 -4px var(--signal) }
+button:focus-visible { outline: solid 3px var(--signal); outline-offset: 2px }
+button:disabled { opacity: .45; cursor: wait }
+footer { color: #435955 }
+@media (max-width: 600px) { section { align-items: start; flex-direction: column } .controls { display: block } fieldset + fieldset { margin: 14px 0 0 } }
+</style>
+<main>
+  <header><b>Nano<span>Sky</span>Dive</b><span>RUA / SIM 01</span></header>
+  <section><h1>Transfer arm</h1><output aria-live="polite"></output></section>
+  <svg viewBox="0 0 900 350" role="img" aria-label="Three-station gantry with a movable gripper and an orange block">
+    <defs>
+      <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#d7ddd4" stroke-width="1" fill="none"/></pattern>
+      <g id="dock"><path d="M-81 263H81V278H-81Z" fill="#afbab2" stroke="currentColor" stroke-width="2"/><path d="M-65 278V288M65 278V288" stroke="currentColor" stroke-width="7"/></g>
+    </defs>
+    <path d="M0 0H900V350H0Z" fill="url(#grid)"/>
+    <g stroke="currentColor" stroke-width="2" fill="#c6cfca">
+      <path d="M58 45H842V76H58Z"/><path d="M58 58H842M58 67H842"/>
+      <path d="M58 40H75V82H58ZM825 40H842V82H825Z" fill="currentColor"/>
+    </g>
+    <use href="#dock" x="190"/><use href="#dock" x="450"/><use href="#dock" x="710"/>
+    <g text-anchor="middle"><text x="190" y="318">A</text><text x="450" y="318">B</text><text x="710" y="318">C</text></g>
+    <g id="block"><rect x="-37" y="-63" width="74" height="63" rx="3" fill="#d84620"/><path d="M-16 -38H16M-16 -28H16" stroke="#fff" stroke-width="4"/></g>
+    <g id="arm" stroke="currentColor" stroke-width="3">
+      <path d="M-14 72H14V146H-14Z" fill="#c0ccc5"/>
+      <path d="M-43 32H43V90H-43Z" fill="#f6f5ee"/>
+      <path d="M-43 76H43V90H-43Z" fill="currentColor"/>
+      <circle cy="54" r="8" fill="#1e645b"/>
+      <path d="M-25 128H25V156H-25Z" fill="#f6f5ee"/>
+      <path id="jaw" fill="none" stroke-width="10"/>
+    </g>
+  </svg>
+  <div class="controls">
+    <fieldset><legend>Move to station</legend><button>A</button><button>B</button><button>C</button></fieldset>
+    <fieldset><legend>Gripper</legend><button>Grip</button><button>Release</button></fieldset>
+  </div>
+  <footer><span id="count"></span><span>Simulated hardware</span></footer>
+</main>
+<script>
+const controls = [...document.querySelectorAll("button")];
+const positions = { A: 190, B: 450, C: 710 };
+async function update(command) {
+  for (const b of controls) b.disabled = true;
+  const { arm, block, held, moves } = await window.operate(command);
+  document.querySelector("#arm").setAttribute("transform", "translate(" + positions[arm] + " 0)");
+  document.querySelector("#block").setAttribute("transform", "translate(" + positions[block] + " " + (held ? 220 : 262) + ")");
+  const w = held ? 41 : 54;
+  document.querySelector("#jaw").setAttribute("d", "M0 150H" + w + "V196M0 150H-" + w + "V196");
+  document.querySelector("output").textContent = "Arm " + arm + " · Block " + block + " · " + (held ? "Holding" : "Open");
+  document.querySelector("#count").textContent = moves + " commands";
+  for (const b of controls) {
+    b.setAttribute("aria-pressed", b.textContent === arm || b.textContent === (held ? "Grip" : "Release"));
+    b.disabled = false;
+  }
+  document.body.dataset.ready = "true";
+}
+for (const b of controls) b.onclick = () => update(b.textContent);
+update();
+</script>
+</html>

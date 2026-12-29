@@ -74,7 +74,7 @@ or tail the same file while an episode runs.
 ## Start, subscribe, cancel
 
 ```js
-import { createEmbodiedAgent } from "rea-agent";   // inside this repository: ./src/framework/index.mjs
+import { createEmbodiedAgent } from "nanoskydive";   // inside this repository: ./src/framework/index.mjs
 
 const agent = await createEmbodiedAgent("./examples/async-system.config.mjs");
 const session = agent.start();

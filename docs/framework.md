@@ -10,7 +10,7 @@ Use `createEmbodiedAgent` to run a robot or benchmark with the same configuratio
 episode lifecycle and result format. From a local/Git installation:
 
 ```js
-import { createEmbodiedAgent } from "rea-agent";
+import { createEmbodiedAgent } from "nanoskydive";
 
 const agent = await createEmbodiedAgent("demo");
 try {
@@ -41,7 +41,7 @@ List the included presets or run the offline demo:
 
 ```bash
 npm run rea -- list
-npm run demo
+npm run demo:rea
 ```
 
 To configure ALOHA, initialize a separate file:
@@ -173,9 +173,9 @@ The underlying runner and individual adapters remain available:
 
 ```js
 import { runEpisode, runEvaluation, createChatPolicy, createRoutedPolicy }
-  from "rea-agent";
+  from "nanoskydive";
 import { createArcAgi3Environment }
-  from "rea-agent/environments/arc-agi3";
+  from "nanoskydive/environments/arc-agi3";
 ```
 
 The package remains private to npm publishing. No Prime installation is required
@@ -365,7 +365,7 @@ default export is a profile spec. The path must start with `./` or be absolute: 
 treated as a package specifier and fails to resolve.
 
 ```js
-import { defineProfile } from "rea-agent";
+import { defineProfile } from "nanoskydive";
 
 export default defineProfile({
   id: "my-base",

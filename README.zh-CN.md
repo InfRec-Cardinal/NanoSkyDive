@@ -1,189 +1,59 @@
-<h1 align="center">REA</h1>
+# NanoSkyDive
 
-<p align="center">
-  <strong>A Routed Embodied Agent Runtime for Asynchronous Brain-Cerebellum Control</strong>
-</p>
+**Cardinal AI Lab** · [English](README.md) · [REA 原框架说明](REA.zh-CN.md) · [原生模型](native/README.md)
 
-<p align="center">
-  <a href="https://arxiv.org/pdf/2610.42053"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B?style=flat-square" alt="Paper PDF"></a>
-  <a href="https://arxiv.org/abs/2610.42053"><img src="https://img.shields.io/badge/arXiv-2610.42053-B31B1B?style=flat-square&amp;logo=arxiv&amp;logoColor=white" alt="arXiv 2610.42053"></a>
-  <a href="https://huggingface.co/papers/2610.42053"><img src="https://img.shields.io/badge/Hugging%20Face-Paper-FFD21E?style=flat-square&amp;logo=huggingface&amp;logoColor=white" alt="Hugging Face Paper"></a>
-  <a href="https://github.com/InfRec-Cardinal/REA"><img src="https://img.shields.io/badge/GitHub-181717?style=flat-square&amp;logo=github&amp;logoColor=white" alt="GitHub"></a>
-  <a href="https://mikeeeeeeeeeeeeee.github.io/REA"><img src="https://img.shields.io/badge/Project%20Page-2088A2?style=flat-square&amp;logo=googlechrome&amp;logoColor=white" alt="Project Page"></a>
-  <a href="#citation"><img src="https://img.shields.io/badge/Citation-BibTeX-7042C1?style=flat-square&amp;logo=bookstack&amp;logoColor=white" alt="Citation BibTeX"></a>
-  <a href="https://github.com/InfRec-Cardinal/REA/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/InfRec-Cardinal/REA/ci.yml?branch=main&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="CI"></a>
-</p>
+NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度、控制器、路由记忆、评测和机器人接口，默认从计算机操作（CUA）进入。快控制器执行时，语音和画面持续送入，慢脑可以同时规划。用户改口后，执行器会拦下还没提交的旧动作。
 
-<p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong>
-</p>
+**AUA（Anything Using Agent）** 把操作电脑和使用机器人放进同一个控制循环。浏览器、桌面、机器人都提供观察、可用动作和执行回执。机器人有两种接入方式。RUA 直接调用驱动，CUA 则观察机器人控制台，通过点击按钮操作机器人。后者的演示中，智能体只看到页面，控制台负责把点击转换成机械臂命令。
 
-> 🚧 **持续更新中。** REA 正在积极开发，会不断接入更多 benchmark 平台（如 [RoboDojo](docs/benchmarks/robodojo.md)）和更多真机，进展见[支持的平台](#platforms)和[更新日志](CHANGELOG.md)。欢迎贡献新的平台和机器人适配。
+## 本地运行
 
-REA 是一个具身智能体（embodied agent）框架：它在多个快速策略之间路由，而不是把大模型放进控制回路。框架分为三层：
+需要 Node.js 22.19 及以上版本。前两个演示只访问本地 Chromium 页面，无需密钥、麦克风或实体设备。
 
-- **System 0：能力（capability）**，以控制频率输出动作，包括冻结的代码程序、VLA 策略、LLM 工具调用控制器，以及运动控制和全身控制器。
-- **System 1：轻量路由器**。route memory 选出在开发集 episode 上表现最好的能力先运行；judge gate 只在某个能力返回时检查任务是否完成；升级阶梯（escalation ladder）在同一份预算内决定接下来运行什么。
-- **System 2：大脑**。离线时编写或挑选能力；在线时只在边界处做判断或给出建议。正在运行的能力从不等待它。
-
-同一套接口连接 benchmark 平台（LIBERO / LIBERO-Pro、BEHAVIOR-1K、RoboTwin、RoboDojo、ARC-AGI-3、Gymnasium）、真机（ALOHA、LeRobot SO-100/101 与 Koch、OpenRAL 和 RPent 支持的机器人、Unitree G1、RoboDojo-RealEval 的双臂机器人，以及你自己的驱动）和各类方法（LLM agent、VLA、code-as-policy、控制器）。REA 既可以驱动平台的环境，也可以作为策略，被自带控制循环的平台调用。每个 episode 都用同一种格式记录决策、动作、耗时和用量。
-
-## 一分钟上手
-
-安装 [Node.js](https://nodejs.org/) 22.19 或更高版本：
-
-```bash
-git clone https://github.com/InfRec-Cardinal/REA.git
-cd REA
-npm run demo            # 接口演示：一个网格和一个两关节夹具，不需要模型或硬件
-npm run demo:routed     # 一个 routed episode：route memory、边界 judge、升级阶梯、结束时一次性评分
-npm run demo:async      # System 2 在后台思考时，System 1 持续路由
-npm run rea -- list     # 列出环境、策略和预设
+```sh
+git clone https://github.com/InfRec-Cardinal/NanoSkyDive.git
+cd NanoSkyDive
+npm install --no-package-lock
+npx playwright install chromium --no-shell
+npm run demo
+npm run demo:arm
+npm start -- --arm
 ```
 
-这些演示是确定性的，不需要 Python、密钥或硬件；它们展示的是接口，不代表机器人性能。
+最后一条命令打开模拟机械臂控制台。在终端输入 `移动到 C`，再输入 `移动到 B`。也可以发 `A > Grip > B > Release` 逐个点击。输入 `stop` 停手，`quit` 退出。
 
-## 一次配置，任选后端
+| 入口 | 用法 |
+| --- | --- |
+| [浏览器](docs/cua-browser.md) | 默认用 Playwright 连续截图，读取可见控件，操作鼠标、键盘和滚轮。 |
+| [系统桌面](docs/cua-desktop.md) | 显式加 `--desktop` 才会操作真实主屏幕，需系统屏幕录制和输入权限。 |
+| [流式语音](docs/cua-voice.md) | `--mic` 接麦克风，`--wav FILE` 回放音频。本地 Whisper 检测到新一轮发声就中断旧任务，`--partial` 允许按半句转写行动。 |
+| [原生策略](native/README.md) | `--native` 把原始音频、连续画面和上一条已提交动作直接送入同一个模型，无须转写。 |
+| [AUA 接口与验证](docs/aua.md) | 替换目标，配置 S0 快控制器、S1 路由和 S2 后台顾问。 |
+| [REA 和 RUA](REA.zh-CN.md) | 保留原框架导出、评测、G1 服务和机器人适配器。使用 `npm run demo:rea`、`npm run start:rea` 或 `npm run rea -- list`。 |
 
-配置文件写明环境、策略（或 systems）、episode 和预算：
+## 接入视觉模型
 
-```json
-{
-  "version": 1,
-  "environment": { "type": "gymnasium", "options": { "environmentId": "CartPole-v1" } },
-  "policy": { "type": "chat" },
-  "episodes": [{ "id": "cartpole-0", "seed": 0, "instruction": "Balance the pole for as long as possible." }],
-  "budget": { "maxSteps": 200, "maxDurationMs": 900000, "decisionTimeoutMs": 60000 }
-}
+默认控制器识别准确的可见控件名称、`type TEXT`、`press KEY` 和演示机械臂指令。开放式任务可配置 `REA_BASE_URL`，接入支持图片和 JSON 模式的 OpenAI 兼容流式聊天接口。按需设置 `REA_API_KEY`。截图、页面文字和近期动作会发送到所选推理服务。可用 `--planner` 单独指定慢脑，省略时快慢两路并发调用同一模型。
+
+```sh
+node scripts/nanoskydive.mjs --url "$PAGE_URL" --goal "找到搜索框" --model "$VISION_MODEL" --planner "$PLANNER_MODEL" --headed
+node scripts/nanoskydive.mjs --help
 ```
 
-需要模型的策略可以使用任何兼容 OpenAI Chat Completions 的接口。把服务商信息写进 `.env`（参见 [`env.example`](env.example)）：
+## 验证七项全双工能力
 
-```dotenv
-REA_MODEL=your-model
-REA_BASE_URL=http://localhost:8000/v1
-REA_API_KEY=your-api-key
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-pi05.txt -r native/requirements.txt
+npm run test:aua
+npm run test:all
+python -m unittest discover -s native -v
+npm run test:duplex
 ```
 
-```bash
-npm run rea -- init gymnasium            # 生成 rea.config.json
-python3 -m venv runtime/gym-venv && runtime/gym-venv/bin/python -m pip install -r requirements-gym.txt
-export GYM_PYTHON="$PWD/runtime/gym-venv/bin/python"
-npm run rea -- doctor rea.config.json    # 检查配置和本地依赖，不连接任何设备或服务
-npm run rea -- run rea.config.json --steps 10 --output outputs/first-run
-```
+最后一项在 macOS 用 `say` 生成六条口令。其他平台可执行 `npm run test:duplex -- /path/to/sequence.wav`，使用 16 kHz 单声道 PCM16 录音，依次读 **blue、red、red、blue、red、blue**，词间留 400 毫秒停顿。测试在鼠标提交前切换目标，让 S2 保持未返回状态，连续送入音频和屏幕帧。页面每次点击后都换位，最终按浏览器收到的点击序列验收。[逐项验证说明](docs/aua.md#evidence)
 
-| 预设 | 连接的对象 | 文档 |
-|---|---|---|
-| `demo` | 合成的网格和关节夹具 | 无需额外准备 |
-| `gymnasium` | 已注册的 Gymnasium 任务及其原生动作空间 | [框架参考](docs/framework.md#gymnasium-and-additional-robots) |
-| `libero` | LIBERO / LIBERO-Pro 任务套件 | [LIBERO](docs/benchmarks/libero.md) |
-| `arc-agi3` | 官方 ARC-AGI-3 SDK、游戏和计分卡 | [ARC-AGI-3](docs/benchmarks/arc-agi3.md) |
-| `aloha` | ACT 双臂仿真；Classic ROS1 ALOHA 真机 | [机器人](docs/robots/README.md)、[ALOHA 真机](docs/robots/aloha-real.md) |
-| `lerobot` | SO-100/101、双臂 SO、Koch，以及兼容 Robot 接口的工厂 | [机器人](docs/robots/README.md#lerobot-so-100so-101-biso-and-koch) |
-| `openral` | 由 manifest 描述的单臂、双臂、移动平台和人形机器人 | [OpenRAL 与 RPent](docs/robots/openral-rpent.md) |
-| `rpent` | LIBERO、RoboCasa 和 RoboTwin 环境服务 | [OpenRAL 与 RPent](docs/robots/openral-rpent.md) |
-| `g1` | Unitree G1 的相机、安全门控和执行器 | [Unitree G1](docs/robots/unitree-g1.md) |
+随附的 22,578 参数循环网络只训练了两种英文颜色口令、四个点击位置和等待动作。合成语音实验不能证明它已能理解通用桌面任务。通用任务走独立的语音和视觉模型。已经提交的输入无法撤回。系统桌面和实体机器人还需要在目标设备上验证。
 
-BEHAVIOR-1K、RoboTwin 和 RoboDojo 有专门的运行器或适配器：[BEHAVIOR](docs/benchmarks/behavior.md)、[RoboTwin](docs/benchmarks/robotwin.md)、[RoboDojo](docs/benchmarks/robodojo.md)；全部平台见[支持的平台](#platforms)。真机预设默认处于预览模式（`execute: false`）。真机上的任务是否成功需要评估器判定，命令被接收不等于任务成功。
-
-## Routed 与异步系统
-
-```js
-systems: {
-  mode: "routed",
-  system0: [
-    { id: "fix", kind: "program", policy: { type: "module", options: { module: "./fix-program.mjs" } } },
-    { id: "vla", kind: "vla", policy: { type: "lingbot-vla", options: { url: "ws://127.0.0.1:8006" } } },
-  ],
-  system1: { type: "route-memory", options: { table: "./route-table.json", recoverOn: "judge" } },
-  system2: { type: "judge", options: { model: "your-vision-model", threshold: 0.6 } },
-  maxStepsPerRun: 50,
-}
-```
-
-`tools/route-table.mjs` 用每个能力各一次开发集评测的结果生成 route table。详见 [routed 系统](docs/routed-systems.md)；若要逐个动作路由，同时让 System 2 在后台思考，见[异步系统](docs/async-systems.md)。
-
-<a id="platforms"></a>
-
-## 支持的平台
-
-新的平台和机器人会持续加入，每次新增都记录在[更新日志](CHANGELOG.md)中。**已支持**：已包含适配，并在该平台的接口上测试过。**新接入**：已包含适配并完成离线测试，平台上的验证仍在进行。
-
-| Benchmark 平台 | 接入方式 | 状态 |
-|---|---|---|
-| [LIBERO / LIBERO-Pro](docs/benchmarks/libero.md) | `libero` 环境；可恢复执行的冻结程序后端 | 已支持 |
-| [BEHAVIOR-1K](docs/benchmarks/behavior.md)（R1Pro） | 程序后端；在线 agent 的 episode 运行器 | 已支持 |
-| [RoboTwin 2.0](docs/benchmarks/robotwin.md) | VLA / 代码候选策略，配合成功率路由器；RPent 与 OpenRAL 场景 | 已支持 |
-| [ARC-AGI-3](docs/benchmarks/arc-agi3.md) | 官方 SDK、游戏和计分卡 | 已支持 |
-| [Gymnasium](docs/framework.md#gymnasium-and-additional-robots) | 任意已注册环境及其原生动作空间 | 已支持 |
-| [RoboDojo](docs/benchmarks/robodojo.md)（仿真与 RealEval） | 通过 `rea serve`，作为 XPolicyLab 策略接入 | 新接入 |
-| 其他 XPolicyLab 平台（RoboTwin、RMBench） | 同一个 XPolicyLab 适配器 | 新接入 |
-| 你的平台 | 写一个[环境](docs/extending/environments.md)（由 REA 掌控循环），或使用 [`rea serve`](docs/extending/policy-server.md)（由平台掌控循环） | |
-
-| 真机 | 接入方式 | 状态 |
-|---|---|---|
-| ALOHA：ACT 仿真、Classic ROS1 真机 | `aloha` | 已支持 |
-| LeRobot：SO-100/101、双臂 SO、Koch、兼容 Robot 接口的工厂 | `lerobot` | 已支持 |
-| OpenRAL 机器人：Franka、UR5e/UR10e、Sawyer、WidowX、OpenArm、人形机器人等 | `openral` | 已支持 |
-| Unitree G1（服务、安全门控、cerebellum） | `g1` | 已支持 |
-| RoboDojo-RealEval：ARX X5、Piper、Piper X | XPolicyLab 适配器 | 新接入 |
-| 你的机器人 | 写一个 [Python 驱动类](docs/extending/robots.md)（`python-robot`）或 JavaScript 驱动，或从你的机器人软件栈调用 `rea serve` | |
-
-## 接入你自己的组件
-
-| 想接入 | 需要实现 | 文档 |
-|---|---|---|
-| LLM agent、VLA、代码策略或控制器 | `decide(input) → {action}` | [System 0 策略](docs/extending/policies.md) |
-| 路由器、judge 或大脑 | `route(input)`、`judge(input)` 或 `think(input)` | [路由器与大脑](docs/extending/systems.md) |
-| Benchmark 或仿真器 | `reset`、`step`（routed episode 还需要 `score`） | [环境](docs/extending/environments.md) |
-| 执行程序的仿真器 | JSON-lines 程序协议 | [程序后端](docs/extending/program-backends.md) |
-| 真机 | Python 驱动类（`python-robot`）或 JavaScript 驱动 | [真机](docs/extending/robots.md) |
-| 自带控制循环的平台（XPolicyLab / RoboDojo、比赛评测器、机器人软件栈） | `rea serve` 加一个小适配器；已附 Python 客户端 | [策略服务](docs/extending/policy-server.md) |
-
-以上组件都可以在配置中用 `type: "module"` 加载，或注册到 `createRegistry()`；无需修改 `src/` 下的任何文件。
-
-```js
-import { createEmbodiedAgent } from "rea-agent";   // 在本仓库内使用：./src/framework/index.mjs
-
-const agent = await createEmbodiedAgent("./rea.config.json");
-try {
-  const episode = await agent.run({ seed: 3 });
-  const evaluation = await agent.evaluate({ outputDir: "outputs/eval" });
-} finally {
-  await agent.close();
-}
-```
-
-## 文档
-
-详细文档目前为英文。
-
-- [架构](docs/architecture.md)：三层系统、两种运行时、各类接口和仓库结构
-- [框架参考](docs/framework.md)：配置、CLI、环境与策略接口、输出格式
-- [Routed 系统](docs/routed-systems.md) · [异步系统](docs/async-systems.md)
-- 扩展：[策略](docs/extending/policies.md) · [路由器与大脑](docs/extending/systems.md) · [环境](docs/extending/environments.md) · [程序后端](docs/extending/program-backends.md) · [真机](docs/extending/robots.md) · [策略服务](docs/extending/policy-server.md)
-- Benchmark：[LIBERO](docs/benchmarks/libero.md) · [BEHAVIOR](docs/benchmarks/behavior.md) · [RoboTwin](docs/benchmarks/robotwin.md) · [RoboDojo](docs/benchmarks/robodojo.md) · [ARC-AGI-3](docs/benchmarks/arc-agi3.md)
-- 机器人：[ALOHA、LeRobot](docs/robots/README.md) · [ALOHA 真机](docs/robots/aloha-real.md) · [OpenRAL 与 RPent](docs/robots/openral-rpent.md) · [Unitree G1](docs/robots/unitree-g1.md) · [G1 cerebellum](agent-vla-async/README.md) · [LingBot-VLA](docs/policies/lingbot-vla.md)
-- [测试](docs/testing.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [第三方声明](NOTICE.md)
-
-## 未包含的内容
-
-模型权重、VLA 服务、仿真器及其资产（LIBERO、BEHAVIOR-1K / OmniGibson、RoboTwin）、ASPIRE、数据集、机器人标定和运行记录都需要另行安装或准备，各文档会说明对应集成需要什么。来自第三方项目的 benchmark 任务提示词和 API 文档不在本仓库中重新分发。
-
-<a id="citation"></a>
-
-## 引用
-
-```bibtex
-@article{zhou2026rea,
-  title   = {{REA}: A Routed Embodied Agent Runtime for Asynchronous Brain-Cerebellum Control},
-  author  = {Zhou, Pengfei and Ma, Yixing and Zhang, Zhengfeiyang and Chen, Haoyuan and Wan, Zhenglin and Wang, Hexin and Zhao, Wangbo and You, Yang},
-  journal = {arXiv preprint arXiv:2610.42053},
-  year    = {2026}
-}
-```
-
-## 许可证
-
-MIT 许可证，见 [LICENSE](LICENSE)。第三方组件及其署名见 [NOTICE.md](NOTICE.md)。
+[MIT 许可证](LICENSE) · [第三方说明](NOTICE.md) · [测试指南](docs/testing.md)

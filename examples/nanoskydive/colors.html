@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<title>NanoSkyDive · Color selection</title>
+<style>
+  body { margin: 0; background: #fff; }
+  button { position: absolute; width: 25vw; height: 25vh; border: none; cursor: pointer; }
+  #red { left: 12.5vw; top: 12.5vh; background: #f33; }
+  #blue { left: 62.5vw; top: 62.5vh; background: #36f; }
+  button:focus { outline: 3px solid #222; outline-offset: 5px; }
+</style>
+<button id="red" aria-label="Red"></button>
+<button id="blue" aria-label="Blue"></button>
+<script>
+  const hits = [];
+  document.addEventListener("click", event => {
+    if (!event.target.matches("button")) return;
+    hits.push(event.target.id);
+    document.title = "NanoSkyDive · " + hits.join(" → ");
+    for (const button of document.querySelectorAll("button")) {
+      button.style.left = button.offsetLeft < innerWidth / 2 ? "62.5vw" : "12.5vw";
+    }
+  });
+</script>
+</html>

@@ -1,14 +1,15 @@
 {
-  "name": "rea-agent",
+  "name": "nanoskydive",
   "version": "0.5.0",
-  "description": "Routed Embodied Agent (REA): a framework for routing among VLA, code-as-policy, LLM agent and controller policies on robots and benchmarks.",
+  "description": "AUA (Anything Using Agent) on REA. Full-duplex computer use and robot control.",
   "private": true,
   "type": "module",
   "bin": {
+    "nanoskydive": "./scripts/nanoskydive.mjs",
     "rea": "./scripts/rea.mjs"
   },
   "exports": {
-    ".": "./src/framework/index.mjs",
+    ".": "./src/index.mjs",
     "./environments/g1": "./src/environments/g1.mjs",
     "./environments/libero": "./src/environments/libero.mjs",
     "./environments/libero-programs": "./src/environments/libero-programs.mjs",
@@ -27,7 +28,8 @@
     "./policies/success-router": "./src/policies/success-router.mjs",
     "./policies/robotwin-vla": "./src/policies/robotwin-vla.mjs",
     "./policies/robotwin-code": "./src/policies/robotwin-code.mjs",
-    "./policies/robotwin-codex": "./src/policies/robotwin-codex.mjs"
+    "./policies/robotwin-codex": "./src/policies/robotwin-codex.mjs",
+    "./rea": "./src/framework/index.mjs"
   },
   "license": "MIT",
   "engines": {
@@ -35,8 +37,8 @@
   },
   "scripts": {
     "rea": "node ./scripts/rea.mjs",
-    "demo": "node ./scripts/rea.mjs run demo",
-    "start": "node ./server.mjs",
+    "demo": "node ./scripts/nanoskydive.mjs --goal \"Red > Blue > Red\"",
+    "start": "node ./scripts/nanoskydive.mjs --headed --interactive",
     "thinker": "node ./thinker.mjs",
     "demo:offline": "node ./examples/offline.mjs",
     "demo:service": "node ./examples/service.mjs",
@@ -52,17 +54,26 @@
     "test:all": "npm test && npm run test:py",
     "eval:latency": "node eval/prompt_latency.mjs",
     "eval:memory": "node eval/memory_ab.mjs",
-    "eval:episodes": "node eval/analyse_episodes.mjs"
+    "eval:episodes": "node eval/analyse_episodes.mjs",
+    "start:rea": "node ./server.mjs",
+    "demo:rea": "node ./scripts/rea.mjs run demo",
+    "demo:arm": "node ./scripts/nanoskydive.mjs --arm --goal \"Move block to C\"",
+    "demo:native": "node ./scripts/nanoskydive.mjs --native",
+    "test:duplex": "node scripts/check-duplex.mjs",
+    "test:aua": "node --test test/aua*.test.mjs test/cua*.test.mjs"
   },
   "optionalDependencies": {
     "undici": "^7.0.0"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/InfRec-Cardinal/REA.git"
+    "url": "https://github.com/InfRec-Cardinal/NanoSkyDive.git"
   },
-  "homepage": "https://github.com/InfRec-Cardinal/REA#readme",
+  "homepage": "https://github.com/InfRec-Cardinal/NanoSkyDive#readme",
   "bugs": {
-    "url": "https://github.com/InfRec-Cardinal/REA/issues"
+    "url": "https://github.com/InfRec-Cardinal/NanoSkyDive/issues"
+  },
+  "dependencies": {
+    "playwright": "1.63.0"
   }
 }

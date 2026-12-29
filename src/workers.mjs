@@ -97,12 +97,14 @@ export class LineWorker {
     return ready;
   }
 
-  request(payload, timeoutMs = 10000) {
+  request(payload, timeoutMs = 10000, { canCommit } = {}) {
     const id = `${++this.seq}`;
     const run = () =>
       new Promise((resolve, reject) => {
         if (this.stopped) return reject(new Error(`${this.name} is stopped`));
         if (this.exited) return reject(new Error(`${this.name} is not running`));
+        // A queued input can be superseded while the previous request runs.
+        if (canCommit && !canCommit()) return resolve({ committed: false, reason: "cancelled" });
         const timer = setTimeout(() => {
           this.pending.delete(id);
           reject(new Error(`${this.name} timeout after ${timeoutMs} ms`));

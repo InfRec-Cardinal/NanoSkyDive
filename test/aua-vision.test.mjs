@@ -1,0 +1,42 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+// Hold the slow HTTP response until we receive a second fast model request.
+// Verifies the CLI and both REA chat adapters without contacting an external model.
+test("vision and planner receive real frames concurrently via streaming chat", { timeout: 20000 }, async t => {
+  let slow, fast = 0, overlap = false;
+  const images = [];
+  function reply(response, action) {
+    const data = { choices: [{ delta: { content: JSON.stringify(action) } }] };
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.end("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n");
+  }
+  const server = createServer(async (request, response) => {
+    let input = "";
+    for await (const chunk of request) input += chunk;
+    const { messages, model } = JSON.parse(input);
+    images.push(messages.at(-1).content.find(item => item.type === "image_url")?.image_url.url);
+    if (model === "planner") { slow = response; return; }
+    fast++;
+    if (fast === 2 && slow) {
+      overlap = true;
+      reply(slow, { name: "recommend_controller", arguments: { candidateId: "vision", directive: "Check the next frame" } });
+    }
+    const points = [[270, 190], [270, 570]];
+    const point = points[fast - 1];
+    reply(response, point ? { name: "click", arguments: { x: point[0], y: point[1] } } : { name: "done", arguments: {} });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { stdout } = await promisify(execFile)(process.execPath,
+    ["scripts/nanoskydive.mjs", "--model", "fast", "--planner", "planner", "--goal", "Select red then blue"],
+    { env: { ...process.env, REA_API_KEY: "", REA_BASE_URL: "http://127.0.0.1:" + server.address().port + "/v1" }, timeout: 15000 });
+  assert.match(stdout, /Browser received \[ 'red', 'blue' \]/);
+  assert.ok(overlap);
+  assert.equal(images.length, 4);
+  assert.ok(images.every(url => url?.startsWith("data:image/jpeg;base64,")));
+  assert.notEqual(images[2], images[0]);
+});

@@ -1,8 +1,9 @@
 # Testing
 
-Everything below runs offline: simulators, robots, VLA servers and model APIs are replaced by fakes.
+Install the prerequisites in the [quick start](../README.md) first, including the Python test dependencies. The default suite uses real local Chromium pages, simulated robot and desktop devices and local model API fixtures. The [native test](../native/README.md) uses the bundled weights.
 
 ```bash
+npm run test:aua                                           # AUA, CUA, RUA and local streaming adapter tests
 npm test                                                   # Node tests (framework, adapters, G1 service)
 python3 -m unittest discover -s test                       # Python backends, drivers, clients, runners
 (cd agent-vla-async && PYTHONPATH=src python3 -m unittest discover -s tests)   # G1 cerebellum
@@ -20,7 +21,9 @@ SDK child, selected with `BEHAVIOR_SDK_PYTHON`).
 Demonstrations that exercise the full CLI path:
 
 ```bash
-npm run demo                  # interface demo
+npm run demo                  # local browser clicks
+npm run demo:arm              # robot via CUA
+npm run demo:rea                  # interface demo
 npm run demo:framework        # evaluation fixtures through `rea run`
 npm run demo:robots           # single-arm and bimanual action chunks through the robot contract
 npm run demo:routed           # routed episode

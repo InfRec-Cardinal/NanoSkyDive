@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve REA. Bug reports, new adapters (benchmarks, robots, VLA servers) and documentation fixes are
+Thanks for helping improve NanoSkyDive and the REA runtime. Bug reports, new adapters (benchmarks, robots, VLA servers) and documentation fixes are
 all welcome.
 
 ## Before you open a pull request
@@ -8,10 +8,12 @@ all welcome.
 1. Run the checks that CI runs:
 
    ```bash
+   npm install --no-package-lock
+   npx playwright install chromium --no-shell
    npm test
    python3 -m unittest discover -s test
    (cd agent-vla-async && PYTHONPATH=src python3 -m unittest discover -s tests)
-   npm run demo && npm run demo:routed && npm run demo:framework
+   npm run demo && npm run demo:arm && npm run demo:rea && npm run demo:routed && npm run demo:framework
    ```
 
 2. Add tests that run offline. Simulators, robots and model APIs are replaced by fakes in this repository's tests

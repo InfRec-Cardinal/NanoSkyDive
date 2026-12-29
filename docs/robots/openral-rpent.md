@@ -83,7 +83,7 @@ cameras. `transport` passes constructor options such as an explicit `mjcf_path`
 or a hardware port to the upstream resolver.
 
 ```js
-import { createOpenRALEnvironment } from "rea-agent/environments/openral";
+import { createOpenRALEnvironment } from "nanoskydive/environments/openral";
 
 const env = createOpenRALEnvironment({
   openralRoot: "/path/to/openral",

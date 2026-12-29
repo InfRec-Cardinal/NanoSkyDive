@@ -104,7 +104,7 @@ The episode summary adds `runs` (candidate, status, steps, the judge's verdict, 
 ## Programmatic use
 
 ```js
-import { buildRouteTable, createRouteMemoryRouter, createVlmJudge, runRoutedEpisode } from "rea-agent";
+import { buildRouteTable, createRouteMemoryRouter, createVlmJudge, runRoutedEpisode } from "nanoskydive";
 
 const table = buildRouteTable(developmentResults, { candidates: ["fix", "evo"] });
 const summary = await runRoutedEpisode({

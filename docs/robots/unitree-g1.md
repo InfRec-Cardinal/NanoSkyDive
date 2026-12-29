@@ -378,7 +378,7 @@ python3 -m venv .venv
 ```
 
 Set `G1_SENSE_PYTHON` in `.env` to the absolute path of `.venv/bin/python`.
-Start the service with `npm start`. Run `npm run thinker` in a second terminal for
+Start the service with `npm run start:rea`. Run `npm run thinker` in a second terminal for
 the optional asynchronous reviewer.
 The sensing requirements install NumPy and headless OpenCV. For the Python
 cerebellum's optional policy client, see

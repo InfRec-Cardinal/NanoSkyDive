@@ -102,7 +102,7 @@ describes joint order, camera names and control frequency. Images retain camera
 names; the chat policy labels them beside the corresponding images.
 
 ```js
-import { createAlohaEnvironment } from "rea-agent/environments/aloha";
+import { createAlohaEnvironment } from "nanoskydive/environments/aloha";
 
 const environment = createAlohaEnvironment({
   mode: "sim",
