@@ -38,6 +38,7 @@ session-artifacts/
 ._*
 .DS_Store
 
-# External RedBird checkpoint
-RedBird*/
+# External RedB checkpoints
+RedB/
 RedB-v*/
+RedBird*/

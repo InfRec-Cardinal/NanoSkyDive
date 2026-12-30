@@ -6,24 +6,51 @@ NanoSkyDive is a computer-use agent built on the full [REA](https://github.com/I
 
 **AUA · Anything Using Agent** is the common interface. A browser, a desktop and a robot expose observations, supported actions and receipts. The same agent can use a robot directly through its driver (RUA) or operate its control panel with a mouse (CUA). In the panel demo, the agent reads the visible state and clicks four controls to carry a block from A to C. Only the panel talks to the robot.
 
-[Try the demo](https://infrec-cardinal.github.io/NanoSkyDive/) · [Hugging Face Space](https://huggingface.co/spaces/InfRec-Cardinal/NanoSkyDive) · [Hugging Face model](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Releases](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+[Benchmark results](#browser-benchmarks) · [Try the demo](https://infrec-cardinal.github.io/NanoSkyDive/) · [Hugging Face Space](https://huggingface.co/spaces/InfRec-Cardinal/NanoSkyDive) · [Hugging Face model](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Releases](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
 
 [![Change a destination while the arm moves. Open the browser simulation.](docs/arm-en.png)](https://infrec-cardinal.github.io/NanoSkyDive/)
 
-[Measure latency](docs/performance.md) with `npm run bench:cua`. Use `npm run demo -- --profile` to see routing, policy and input timings for each step. The CLI skips JPEG capture for label-only commands and the scripted arm panel. Vision, RedBird, native and planner routes still receive pixels.
+[Measure latency](docs/performance.md) with `npm run bench:cua`. Use `npm run demo -- --profile` to see routing, policy and input timings for each step. The CLI skips JPEG capture for label-only commands and the scripted arm panel. Vision, RedB, native and planner routes still receive pixels.
 
-[MiniSkydive, FlashCUA and NanoSkyDive](docs/comparison.md) · Compare browser rewards, screenshot-to-input latency and continuous pointer tracking under a common visual policy. The report includes per-episode data and replay instructions.
+## Browser benchmarks
 
-## Route S0 controllers with RedBird
+[Full report](docs/comparison.md) · [Interactive results in Chinese](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html) · [Episode data](eval/compare/data/) · [Reproduce the tests](eval/compare/)
 
-Since `v0.6.0`, [RedBird](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) can serve as S1. It uses the goal, screenshot and feedback to rank eligible model backends locally. After the initial ranking, the router checks for changes every eight steps by default. A new goal invalidates prior results. Scripted controls and the arm demo retain their own routes.
+All three runtimes solved the same **16 of 21 MiniWoB++ episodes** using Qwen3-VL-2B-Instruct (MLX, 4-bit) on an Apple M4. We ran seven tasks with three seeds each. These local tests share a browser driver and controller. They exclude RedB routing and S2 planning and have no official leaderboard standing.
 
-[Setup and SDK](docs/redbird.md) · [ModelScope weights](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) · [Separate model license](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
+| Shared vision model | MiniSkydive | FlashCUA | NanoSkyDive |
+| --- | ---: | ---: | ---: |
+| Episodes passed | 16/21 | 16/21 | 16/21 |
+| Mean reward | 0.46370 | 0.46374 | 0.46379 |
+| All clicks, p50 | 793.79 ms | 781.39 ms | 771.34 ms |
+| All clicks, p95 | 947.03 ms | 875.25 ms | 814.79 ms |
+| Successful episodes, click p50 | 771.14 ms | 779.82 ms | 776.15 ms |
+| Mean episode duration | 2.205 s | 2.188 s | 2.194 s |
 
-After browser and checkpoint setup, run `npm run demo:redbird` to test the real router with scripted S0 controllers and Chromium. For live backends, configure `REA_BASE_URL`, `REA_API_KEY` and `REDBIRD_PYTHON`, then supply two compatible deployments.
+Latency runs from screenshot capture to the browser input receipt. Counting retries in failed episodes changes the ordering. On successful episodes, the medians were less than 9 ms apart.
+
+With task-specific pixel rules, each runtime passed all 21 episodes on the same seven tasks with a different set of seeds. We also used shared pixel rules for continuous tracking and two Skydive-Arena tasks. Chase Circle used three seeds. Cups and Foley each used one official-seed ladder.
+
+| Pixel rules | MiniSkydive | FlashCUA | NanoSkyDive |
+| --- | ---: | ---: | ---: |
+| Chase Circle time on target | 98.32% | 99.39% | 99.42% |
+| Chase Circle moves/s | 4.17 | 12.41 | 6.22 |
+| Chase Circle move p50 | 41.25 ms | 32.87 ms | 32.94 ms |
+| A1 Cups / 1000 | 905 | 905 | 905 |
+| B3 Foley / 1000 | 901 | 911 | 921 |
+
+In a [separate paired test](docs/comparison.md#pushed-frames), tagging pushed frames with the last applied input ID increased NanoSkyDive's throughput from **6.21 to 12.42 moves/s** on an 80 ms feed. The table uses the default capture barrier.
+
+## Route S0 controllers with RedB
+
+Since `v0.6.0`, [RedB](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) can serve as S1. It uses the goal, screenshot and feedback to rank eligible model backends locally. After the initial ranking, the router checks for changes every eight steps by default. A new goal invalidates prior results. Scripted controls and the arm demo retain their own routes.
+
+[Setup and SDK](docs/redb.md) · [ModelScope weights](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) · [Separate model license](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
+
+After browser and checkpoint setup, run `npm run demo:redb` to test the real router with scripted S0 controllers and Chromium. For live backends, configure `REA_BASE_URL`, `REA_API_KEY` and `REDB_PYTHON`, then supply two compatible deployments.
 
 ```sh
-node scripts/nanoskydive.mjs --redbird "$REDBIRD_ROOT" \
+node scripts/nanoskydive.mjs --redb "$REDB_ROOT" \
   --model "gpt-6.1-sol=$SOL_DEPLOYMENT,qwen/qwen3.8-omni-flash=$QWEN_DEPLOYMENT" \
   --url "$PAGE_URL" --goal "Focus the search field" --headed
 ```

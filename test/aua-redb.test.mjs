@@ -5,7 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setImmediate as tick, setTimeout as sleep } from "node:timers/promises";
-import { createRedBirdRouter, redBirdRoute } from "../src/routers/redbird.mjs";
+import { createRedBRouter, redBRoute } from "../src/routers/redb.mjs";
+
+test("RedB SDK and previous package imports share one router", async () => {
+  const sdk = await import("nanoskydive");
+  const current = await import("nanoskydive/routers/redb");
+  const previous = await import("nanoskydive/routers/redbird");
+  assert.equal(sdk.createRedBRouter, current.default);
+  assert.equal(sdk.createRedBirdRouter, current.default);
+  assert.equal(previous.createRedBirdRouter, current.default);
+  assert.equal(previous.redBirdRoute, current.redBRoute);
+});
 
 const models = { a: "gpt-6.1-sol", b: "qwen/qwen3.8-omni-flash" };
 function request(step, options = {}) {
@@ -18,8 +28,8 @@ function request(step, options = {}) {
 }
 const choose = id => ({ selected_model: models[id], scores: { [models[id]]: 0.75 } });
 
-test("RedBird sends goal and image, filters unavailable S0s and refuses invented labels", async () => {
-  const route = redBirdRoute({ models, rank: async packet => {
+test("RedB sends goal and image, filters unavailable S0s and refuses invented labels", async () => {
+  const route = redBRoute({ models, rank: async packet => {
     assert.equal(packet.frame, "aW1n");
     assert.equal(packet.task_text, "Open search");
     assert.deepEqual(packet.candidate_models, [models.b]);
@@ -29,10 +39,10 @@ test("RedBird sends goal and image, filters unavailable S0s and refuses invented
   await assert.rejects(route(request(0, { candidates: [{ id: "unmapped" }] })), /No eligible/);
 });
 
-test("one RedBird refresh runs in parallel while the prior S0 keeps acting", async () => {
+test("one RedB refresh runs in parallel while the prior S0 keeps acting", async () => {
   const release = Promise.withResolvers();
   let calls = 0;
-  const route = redBirdRoute({ models, refreshSteps: 2, rank: async () => ++calls === 1 ? choose("a") : release.promise });
+  const route = redBRoute({ models, refreshSteps: 2, rank: async () => ++calls === 1 ? choose("a") : release.promise });
   for (let i = 0; i < 5; i++) {
     assert.equal((await route(request(i, { feedback: { progress: i } }))).candidateId, "a");
   }
@@ -45,9 +55,9 @@ test("one RedBird refresh runs in parallel while the prior S0 keeps acting", asy
   assert.ok(next.usedAdvice);
 });
 
-test("unchanged RedBird refreshes reuse only a matching request from this goal", async () => {
+test("unchanged RedB refreshes reuse only a matching request from this goal", async () => {
   const scored = [];
-  const route = redBirdRoute({
+  const route = redBRoute({
     models, refreshSteps: 1, rank: async () => choose("a"),
     onRanking: result => scored.push(result.sourceStep),
   });
@@ -65,7 +75,7 @@ test("a superseded ranking never changes a new goal, even with identical text", 
   const published = [];
   const old = new AbortController();
   let calls = 0;
-  const route = redBirdRoute({
+  const route = redBRoute({
     models, rank: async () => ++calls === 1 ? release.promise : choose("b"),
     onRanking: result => published.push(result.candidateId),
   });
@@ -77,8 +87,8 @@ test("a superseded ranking never changes a new goal, even with identical text", 
   assert.deepEqual(published, ["b"]);
 });
 
-test("a goal change interrupts an active RedBird block and reuses the same worker", { timeout: 10000 }, async t => {
-  const root = await mkdtemp(join(tmpdir(), "redbird-cancel-"));
+test("a goal change interrupts an active RedB block and reuses the same worker", { timeout: 10000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), "redb-cancel-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "redbird.py"), `
 import time
@@ -106,7 +116,7 @@ class RedBird:
         assert self.interrupted
         return dict(selected_model="b", scores=dict(b=0.7, a=0.4))
 `);
-  const router = await createRedBirdRouter({ root, models: { a: "a", b: "b" } });
+  const router = await createRedBRouter({ root, models: { a: "a", b: "b" } });
   t.after(router.close);
   const old = router.route(request(0, { instruction: "old" }));
   while (!existsSync(join(root, "started"))) await sleep(10, null, { signal: t.signal });

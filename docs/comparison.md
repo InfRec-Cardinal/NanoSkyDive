@@ -102,7 +102,7 @@ Latency starts at capture of the source frame and ends when the corresponding br
 
 - [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive/blob/main/src/skydive_agent/agent/runtime.py#L479-L531) runs SkyDiveRuntime with its frame memory, action parser and post-action scheduling. The shared backend handles fast actions and the reflector continues until task termination.
 - [FlashCUA](https://github.com/Pranjal2041/FlashCUA/blob/main/live/session.py#L362-L375) runs Session with its freshness logic, streamed RIL and ordered input queue. The adapter uses a local link, placeholder tokenization and no GPU prefill.
-- [NanoSkyDive](../src/aua/session.mjs) runs createAuaSession with one S0 controller and the commit gate. The external stream paces capture. S1 RedBird ranking and S2 planning are outside this experiment.
+- [NanoSkyDive](../src/aua/session.mjs) runs createAuaSession with one S0 controller and the commit gate. The external stream paces capture. S1 RedB ranking and S2 planning are outside this experiment.
 
 ## Why these are separate from public leaderboards
 

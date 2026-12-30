@@ -37,9 +37,9 @@ The old driver captured JPEGs even for labels. The label-only CLI now reads the 
 
 Scheduler accounting uses cumulative S2 busy time across each action. It stores a constant number of timing values and avoids comparing every action with every historical planning interval. The streaming fixture compares regular and fast JSON modes on a 24-button page after eight transitions. Prompt text fell from 60,857 to 14,974 bytes and the complete request from 133,421 to 77,088 bytes. Actual server cache hits and token costs depend on the provider. The desktop probe checks identical JPEG output on warmup frames. It excludes OS screen capture and physical input. The cache retains the last raw image, JPEG and wire representation.
 
-## RedBird
+## RedB
 
-The [local RedBird probe](redbird.md#choosing-a-device) uses real weights with two scripted S0 slots. Both devices ranked the same candidate first for all four images in one run. On three changed screens after warmup, the median was **3.32 s on CPU and 2.21 s on MPS**. Worker startup took 3.54 s and 7.53 s respectively. Use `REDBIRD_DEVICE=mps` to opt in on supported Macs. Ranking is still the largest delay for a new goal. Identical refresh requests within a goal reuse a score. New goals always rerank.
+The [local RedB probe](redb.md#choosing-a-device) uses real weights with two scripted S0 slots. Both devices ranked the same candidate first for all four images in one run. On three changed screens after warmup, the median was **3.32 s on CPU and 2.21 s on MPS**. Worker startup took 3.54 s and 7.53 s respectively. Use `REDB_DEVICE=mps` to opt in on supported Macs. Ranking is still the largest delay for a new goal. Identical refresh requests within a goal reuse a score. New goals always rerank.
 
 In a separate CPU cancellation trial, the old request was interrupted 4.5 s into inference. The time until the worker could take the next request fell from 10.52 s to 0.15 s. This is one observation of cancellation latency. The replacement still needs its own ranking. The worker checks for cancellation between model blocks and leaves the current kernel to finish.
 

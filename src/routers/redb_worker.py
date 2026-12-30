@@ -1,4 +1,4 @@
-"""Persistent local RedBird ranker. The checkpoint supplies its own Python package."""
+"""Persistent local RedB ranker. The checkpoint supplies its own Python package."""
 import base64
 import io
 import json
@@ -14,9 +14,10 @@ def send(**fields):
 
 def run(root, device=None):
     sys.path.insert(0, str(root))
-    from redbird import RedBird
+    # The published checkpoint retains its original Python entry point.
+    from redbird import RedBird as RedB
 
-    router = RedBird(root, device=device)
+    router = RedB(root, device=device)
     active_id = scoring_id = None
 
     def check_current(*_):

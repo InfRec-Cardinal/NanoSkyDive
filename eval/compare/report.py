@@ -194,7 +194,7 @@ def render(folder):
 {feedback(*ab) if len(ab) == 2 else "<p>缺少对照数据，尚无法估计变化。</p>"}</section>
 <footer><h3>如何解读</h3>
 <p>Apple M4 · 24 GB · macOS 26.5.1 · Chromium · 1280 × 800 · 目标采集间隔 {vlm[0]["frameMs"]} ms</p>
-<p>结果衡量统一视觉输入、策略与浏览器执行器下的运行时表现。MiniSkydive 使用快速动作循环，FlashCUA 使用流式解析和动作队列，NanoSkyDive 使用单个 S0 控制器。此次没有评估 RedBird 路由、慢脑规划或音视频联合建模。</p>
+<p>结果衡量统一视觉输入、策略与浏览器执行器下的运行时表现。MiniSkydive 使用快速动作循环，FlashCUA 使用流式解析和动作队列，NanoSkyDive 使用单个 S0 控制器。此次没有评估 RedB 路由、慢脑规划或音视频联合建模。</p>
 <p>本页根据逐局 CSV 离线生成。均分对所有局等权，首动作取各局首个回执时刻的中位数，不对分位数求平均。横向滑动可查看宽表。</p></footer></main>
 <script>document.querySelectorAll('.tabs').forEach(t=>t.onclick=e=>{{
  if(e.target.tagName!=='BUTTON')return;

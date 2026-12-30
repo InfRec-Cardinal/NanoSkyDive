@@ -41,13 +41,13 @@ test("vision and planner receive real frames concurrently via streaming chat", {
   assert.notEqual(images[2], images[0]);
 });
 
-test("RedBird S1 controls the actual chat deployment through the CLI", { timeout: 20000 }, async t => {
+test("RedB S1 controls the actual chat deployment through the CLI", { timeout: 20000 }, async t => {
   const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { join } = await import("node:path");
   const { tmpdir } = await import("node:os");
   const folder = await mkdtemp(join(tmpdir(), "s1-test-"));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  // Tiny substitute for the external release package. demo:redbird tests the real weights.
+  // Tiny substitute for the external release package. demo:redb tests the real weights.
   await writeFile(join(folder, "redbird.py"), `
 class RedBird:
     model_ids = ["a", "b"]
@@ -70,9 +70,10 @@ class RedBird:
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const { stdout } = await promisify(execFile)(process.execPath,
-    ["scripts/nanoskydive.mjs", "--redbird", folder,
+    ["scripts/nanoskydive.mjs", "--redb", folder,
       "--model", "a=one,b=two", "--goal", "Blue"],
     { env: { ...process.env, REA_API_KEY: "", REA_BASE_URL: "http://127.0.0.1:" + server.address().port + "/v1" }, timeout: 15000 });
   assert.match(stdout, /Browser received \[ 'blue' \]/);
+  assert.match(stdout, /RedB \{/);
   assert.deepEqual(calls, ["two", "two"]);
 });

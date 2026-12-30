@@ -4,23 +4,24 @@ import { createInterface } from "node:readline";
 import { chromium } from "playwright";
 import {
   createAuaSession, createBrowserDriver, createDesktopDriver, createCommands, createLabelPolicy,
-  createRedBirdRouter, createNativePolicy, createChatPolicy, createChatThinker, startVoice,
+  createRedBRouter, createNativePolicy, createChatPolicy, createChatThinker, startVoice,
 } from "../src/index.mjs";
 import { armRoute, createArmPolicy, mountArm } from "../examples/nanoskydive/arm.mjs";
 
 const flag = { type: "boolean" }, value = { type: "string" };
 const { values: args } = parseArgs({ options: {
   url: value, desktop: flag, goal: value, model: value, planner: value, headed: flag, interactive: flag,
-  arm: flag, redbird: value, native: flag, mic: flag, wav: value, partial: flag, language: value,
+  arm: flag, redb: value, redbird: value, native: flag, mic: flag, wav: value, partial: flag, language: value,
   asr: value, help: flag, steps: value, profile: flag,
 } });
+args.redb ??= args.redbird;
 if (args.help) {
   console.log(`nanoskydive [--url URL | --arm | --desktop] [--goal TEXT] [--headed] [--interactive]
   Default local page: --goal "Red > Blue"  (click labels in order)
   Robot console:     --arm --goal "Move block to C"
   Browser actions:   --goal "Search > type tulips > press Enter"
   Vision models:     --model FAST [--planner SLOW] with REA_BASE_URL and optional REA_API_KEY
-  RedBird S1:     --redbird DIR --model "LABEL=DEPLOYMENT,LABEL=DEPLOYMENT" [--planner SLOW]
+  RedB S1:           --redb DIR --model "LABEL=DEPLOYMENT,LABEL=DEPLOYMENT" [--planner SLOW]
   Desktop:           --desktop --model FAST --goal TEXT (controls your primary display)
   Voice:             --mic | --wav FILE [--asr MODEL] [--language zh] [--partial]
   Raw audio model:   --native --wav FILE | --native --mic
@@ -34,7 +35,7 @@ async function systems() {
   const controls = { id: "controls", policy: createLabelPolicy(), description: "Exact visible label commands" };
   const chat = { baseUrl: process.env.REA_BASE_URL, apiKey: process.env.REA_API_KEY, mode: "json" };
   const systems = { system0: [controls] };
-  if (args.redbird) {
+  if (args.redb) {
     const labels = {};
     const backends = (args.model ?? "").split(",").map(entry => {
       const [id, deployment = id] = entry.trim().split("=");
@@ -43,14 +44,14 @@ async function systems() {
     });
     if (backends.length < 2 || Object.keys(labels).length !== backends.length ||
         backends.some(({ id, deployment }) => !id || !deployment)) {
-      throw new Error("RedBird requires at least two distinct --model labels separated by commas");
+      throw new Error("RedB requires at least two distinct --model labels separated by commas");
     }
     systems.system0 = backends.map(({ id, deployment }) => ({
       id, kind: "vision", policy: createChatPolicy({ ...chat, fastActions: true, model: deployment }),
     }));
     if (args.planner) systems.system2 = createChatThinker({ ...chat, model: args.planner });
-    const router = await createRedBirdRouter({
-      root: args.redbird, models: labels, onRanking: result => console.log("RedBird", result),
+    const router = await createRedBRouter({
+      root: args.redb, models: labels, onRanking: result => console.log("RedB", result),
     });
     systems.system1 = router.route;
     systems.decisionTimeoutMs = 60000;
@@ -93,7 +94,7 @@ async function run(page) {
     if (args.native && !args.mic && !args.wav) throw new Error("Pass --wav FILE or --mic for the native policy.");
     system = await systems();
     if (args.native && !await system.system0[0].policy.ready) throw new Error("Native worker failed to start.");
-    const pixels = Boolean(args.native || args.model || args.planner || args.redbird);
+    const pixels = Boolean(args.native || args.model || args.planner || args.redb);
     const driver = page ? await createBrowserDriver(page, { pixels })
       : await createDesktopDriver();
     let frames = 0, delivered = 0, trailing = 0, eof = false;
@@ -172,7 +173,7 @@ async function run(page) {
   }
 }
 
-if (args.native && (args.model || args.arm || args.redbird)) throw new Error("Use the native policy separately from --model and --arm.");
+if (args.native && (args.model || args.arm || args.redb)) throw new Error("Use the native policy separately from --model and --arm.");
 if (args.desktop && (args.arm || args.url || args.native || (!args.goal && !args.interactive && !args.mic && !args.wav))) {
   throw new Error("Use --desktop with an explicit goal, interactive input or speech, separately from browser demos.");
 }

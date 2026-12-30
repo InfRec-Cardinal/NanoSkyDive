@@ -6,24 +6,51 @@ NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度
 
 **AUA（Anything Using Agent）** 把操作电脑和使用机器人放进同一个控制循环。浏览器、桌面、机器人都提供观察、可用动作和执行回执。机器人有两种接入方式。RUA 直接调用驱动，CUA 则观察机器人控制台，通过点击按钮操作机器人。后者的演示中，智能体只看到页面，控制台负责把点击转换成机械臂命令。
 
-[在线体验](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh) · [魔搭创空间](https://modelscope.cn/studios/InfRec-Cardinal/NanoSkyDive) · [魔搭模型](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Hugging Face](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [发布版本](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+[跑分对比](#浏览器基准测试) · [在线体验](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh) · [魔搭创空间](https://modelscope.cn/studios/InfRec-Cardinal/NanoSkyDive) · [魔搭模型](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Hugging Face](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [发布版本](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
 
 [![在机械臂搬运途中改令或停止，点击体验](docs/arm-zh.png)](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh)
 
-用 `npm run bench:cua` 复测[执行延迟](docs/performance.md)，或运行 `npm run demo -- --profile` 查看每一步的路由、决策和输入耗时。纯标签命令和脚本机械臂控制台只读页面状态。视觉模型、RedBird、原生策略和规划器仍然接收截图。
+用 `npm run bench:cua` 复测[执行延迟](docs/performance.md)，或运行 `npm run demo -- --profile` 查看每一步的路由、决策和输入耗时。纯标签命令和脚本机械臂控制台只读页面状态。视觉模型、RedB、原生策略和规划器仍然接收截图。
 
-[MiniSkydive、FlashCUA、NanoSkyDive 横向实测](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html)涵盖同一视觉模型下的任务得分、截图到点击的延迟和持续追踪效率。附[逐局数据和复现脚本](docs/comparison.md)。
+## 浏览器基准测试
 
-## 用 RedBird 做 S1 路由
+[交互报告](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html) · [完整结果与方法](docs/comparison.md) · [逐局数据](eval/compare/data/) · [复现脚本](eval/compare/)
 
-从 `v0.6.0` 起，可以用本地 [RedBird](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) 根据任务、截图和执行反馈给候选模型打分。首次选定 S0 后，默认每隔八步在后台检查输入变化，相同的请求可以复用评分。改口会让旧结果失效。它只在配置的模型后端中选择，按钮脚本和机械臂等专用控制器仍走各自的路由。
+三套运行时在 Apple M4 上共用 Qwen3-VL-2B-Instruct（MLX 4-bit）和浏览器驱动，分别跑了 MiniWoB++ 的 7 道题，每题 3 个种子。三家都通过了 **21 局中的 16 局**，通过的样例完全相同。这是本地对比，未计入 RedB 路由和 S2 规划，也未提交官方榜单。
 
-[安装与接口说明](docs/redbird.md) · [Hugging Face 权重](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) · [模型独立许可](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
+| 共享视觉模型 | MiniSkydive | FlashCUA | NanoSkyDive |
+| --- | ---: | ---: | ---: |
+| 通过局数 | 16/21 | 16/21 | 16/21 |
+| 平均奖励 | 0.46370 | 0.46374 | 0.46379 |
+| 全部点击 P50 | 793.79 ms | 781.39 ms | 771.34 ms |
+| 全部点击 P95 | 947.03 ms | 875.25 ms | 814.79 ms |
+| 仅成功局点击 P50 | 771.14 ms | 779.82 ms | 776.15 ms |
+| 平均每局耗时 | 2.205 s | 2.188 s | 2.194 s |
 
-安装浏览器依赖和模型后，运行 `npm run demo:redbird` 即可用真实路由权重、脚本控制器和本地 Chromium 验证派发。要接入真实后端，设置 `REA_BASE_URL`、`REA_API_KEY` 和 `REDBIRD_PYTHON`，再传入两个已部署的模型。
+延迟从开始截图算到浏览器返回输入回执。把失败局的重试计入后，延迟排序会变化。只看成功局，三家中位数相差不到 9 毫秒。
+
+换成针对任务编写的像素识别规则后，三家在上述 7 道题的新一组种子上都通过了全部 21 局。下表列出同一组规则测试中的追踪任务和两项 Skydive-Arena 专项。追踪任务跑了 3 个种子，选杯和拟音各用官方种子跑了一轮完整阶梯。
+
+| 共享像素规则 | MiniSkydive | FlashCUA | NanoSkyDive |
+| --- | ---: | ---: | ---: |
+| Chase Circle 追踪命中时间占比 | 98.32% | 99.39% | 99.42% |
+| Chase Circle 每秒移动次数 | 4.17 | 12.41 | 6.22 |
+| Chase Circle 移动延迟 P50 | 41.25 ms | 32.87 ms | 32.94 ms |
+| A1 选杯（满分 1000） | 905 | 905 | 905 |
+| B3 拟音（满分 1000） | 901 | 911 | 921 |
+
+上表保留 NanoSkyDive 默认的采集方式。在[独立配对复测](docs/comparison.md#pushed-frames)中，画面源每 80 毫秒推送一帧。每帧带上采集前最后一次已执行动作的编号后，NanoSkyDive 每秒移动次数从 **6.21 提高到 12.42**。
+
+## 用 RedB 做 S1 路由
+
+从 `v0.6.0` 起，可以用本地 [RedB](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) 根据任务、截图和执行反馈给候选模型打分。首次选定 S0 后，默认每隔八步在后台检查输入变化，相同的请求可以复用评分。改口会让旧结果失效。它只在配置的模型后端中选择，按钮脚本和机械臂等专用控制器仍走各自的路由。
+
+[安装与接口说明](docs/redb.md) · [Hugging Face 权重](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) · [模型独立许可](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
+
+安装浏览器依赖和模型后，运行 `npm run demo:redb` 即可用真实路由权重、脚本控制器和本地 Chromium 验证派发。要接入真实后端，设置 `REA_BASE_URL`、`REA_API_KEY` 和 `REDB_PYTHON`，再传入两个已部署的模型。
 
 ```sh
-node scripts/nanoskydive.mjs --redbird "$REDBIRD_ROOT" \
+node scripts/nanoskydive.mjs --redb "$REDB_ROOT" \
   --model "gpt-6.1-sol=$SOL_DEPLOYMENT,qwen/qwen3.8-omni-flash=$QWEN_DEPLOYMENT" \
   --url "$PAGE_URL" --goal "Focus the search field" --headed
 ```

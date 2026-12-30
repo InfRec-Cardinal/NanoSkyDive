@@ -1,8 +1,13 @@
 # Changelog
 
+## 0.6.3 · RedB and benchmark tables
+
+- Show the shared-model results and the separate pointer-tracking experiment in both project READMEs.
+- Use RedB for the S1 router. New integrations can use `createRedBRouter`, `--redb` and `REDB_ROOT`. Existing SDK, environment and CLI names remain aliases.
+
 ## 0.6.2 · Browser benchmarks and pushed frames
 
-- Use RedBird as the router name throughout the SDK, CLI and demo. Download links point to the current checkpoint on both hubs.
+- Update S1 checkpoint links in the SDK, CLI and demo.
 - Add a [shared browser benchmark](docs/comparison.md) comparing MiniSkydive, FlashCUA and NanoSkyDive.
 - Let push drivers identify frames captured after a committed input with `inputId` and `appliedInputId`. Drivers without IDs keep their existing capture barrier.
 
@@ -11,13 +16,13 @@
 - Wake the sampler on goals and CUA receipts. S0 uses the latest screen after S1 ranking. Idle sessions pause capture by default. Set `captureWhenIdle: true` for continuous idle capture.
 - Skip screenshots for purely DOM-driven CLI tasks and reuse desktop image data on exact matches. Treat desktop JPEG buffers as read-only.
 - Validate and dispatch a complete streaming JSON action without waiting for trailing usage metadata. This is enabled in the CUA CLI and optional in the SDK.
-- Reuse matching RedBird refreshes, cancel superseded inferences between model blocks and allow opt-in MPS inference.
+- Reuse matching RedB refreshes, cancel superseded inferences between model blocks and allow opt-in MPS inference.
 - Track planner overlap incrementally. Add `--profile` and [reproducible performance probes](docs/performance.md).
 
 ## 0.6.0 · NanoSkyDive
 
 - Introducing Anything Using Agent (AUA), with CUA as the default entry point, direct robot adapters and a simulated arm controlled through its browser interface.
-- Added [RedBird routing](docs/redbird.md) for compatible S0 model backends, with asynchronous refresh and goal replacement.
+- Added [RedB routing](docs/redb.md) for compatible S0 model backends, with asynchronous refresh and goal replacement.
 - Added streaming speech, browser and desktop input, a final pre-dispatch check, and a [trainable two-colour audio-visual policy](native/README.md).
 - Preserved the [original REA framework](REA.md) and its evaluation and robot tooling.
 
