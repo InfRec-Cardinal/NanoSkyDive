@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 · Dynamic heuristic controllers
+
+- Let System 2 install, replace and retire goal-specific System 0 policies. System 1 matches each new observation and falls back to permanent controllers when needed.
+- Run `npm run demo:heuristics` for the Chromium and direct robot simulation. Enable `--heuristics` with a chat planner for live tasks.
+- Preserve fixed-controller behavior by default. [SDK, examples and lifecycle](docs/heuristics.md).
+
 ## 0.6.3 · RedB and benchmark tables
 
 - Show the shared-model results and the separate pointer-tracking experiment in both project READMEs.

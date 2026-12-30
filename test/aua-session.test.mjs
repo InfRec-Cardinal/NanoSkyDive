@@ -197,18 +197,23 @@ test("an in-flight capture started before a receipt cannot confirm the action", 
 
 test("S0 gets the latest frame after slow routing, with each audio packet exactly once", async t => {
   const updated = Promise.withResolvers();
-  let decision, dispatch;
+  let decision, dispatch, captures = 0;
   const audio = [];
   const session = createAuaSession({
     ...options,
     driver: {
-      actions: [{ name: "send" }], capture: () => ({}),
+      actions: [{ name: "send" }],
+      capture() {
+        // Enqueue before the sample timestamp. The frame event is already
+        // after that point and can fall in the next millisecond.
+        if (++captures === 1) session.audio(Buffer.from([1, 2]));
+        if (captures === 2) session.audio(Buffer.from([3, 4]));
+        return {};
+      },
       dispatch(action, { frame }) { dispatch = frame.sequence; return { committed: true }; },
     },
     onEvent(event) {
-      if (event.type !== "frame") return;
-      if (event.sequence === 1) session.audio(Buffer.from([1, 2]));
-      if (event.sequence === 2) { session.audio(Buffer.from([3, 4])); updated.resolve(); }
+      if (event.type === "frame" && event.sequence === 2) updated.resolve();
     },
     async system1({ step }) {
       if (!step) await updated.promise;

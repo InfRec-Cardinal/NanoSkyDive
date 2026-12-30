@@ -9,42 +9,92 @@ import { createVlmJudge } from "./judge-gate.mjs";
 import { createChatPolicy } from "./policy.mjs";
 import { createRouteMemoryRouter } from "./route-memory.mjs";
 
+function heuristicUpdate(actions) {
+  const rule = {
+    type: "object", required: ["id", "when", "action"], additionalProperties: false,
+    properties: {
+      id: { type: "string" },
+      when: {
+        type: "object", additionalProperties: false,
+        properties: {
+          target: { type: "string", description: "Exact visible control label" },
+          textIncludes: { type: "string", description: "Substring of the screen text" },
+          state: { type: "object", description: "Observed state fields and their exact scalar values" },
+        },
+      },
+      action: {
+        type: "object", required: ["name", "arguments"], additionalProperties: false,
+        properties: {
+          name: { type: "string", enum: actions.map(action => action.name) },
+          arguments: { type: "object" },
+        },
+      },
+      priority: { type: "number", description: "Higher priority wins when multiple rules match" },
+      maxUses: { type: "integer", minimum: 1 },
+    },
+  };
+  return {
+    name: "update_heuristics",
+    description: "Create or replace conditional System0 controllers by ID and remove obsolete heuristic IDs.",
+    parameters: {
+      type: "object", additionalProperties: false,
+      properties: {
+        upsert: { type: "array", items: rule },
+        remove: { type: "array", items: { type: "string" } },
+      },
+    },
+  };
+}
+
 /** Adapt a chat agent to System2: its output advises the router at a later action boundary. */
 export function createChatThinker(options = {}) {
+  const role = options.heuristics
+    ? "Use update_heuristics to turn observed patterns into goal-specific System0 rules, or recommend_controller to guide the fallback. "
+      + "Check recent outcomes and replace failing rules or remove obsolete ones. Require at least one nonempty condition. All conditions must match. "
+      + "For a click or move bound to a target label, use empty arguments so the controller resolves the current coordinates. Set maxUses to 1 for a one-time action."
+    : "Recommend one available controller and a concise directive using the observation and execution feedback.";
   const policy = createChatPolicy({
     ...options,
     mode: options.mode ?? "tool",
-    systemPrompt: options.systemPrompt ?? "You are System2, the deliberative brain of an embodied agent. System1 continues routing System0 controllers while you reason. Recommend one available controller and a concise directive using the observation and execution feedback. Your recommendation will be considered at a subsequent action boundary. Account for actions that may already be in progress. Do not assume a task is complete without evidence.",
+    systemPrompt: options.systemPrompt ?? `You are System2, the deliberative brain of an embodied agent. System1 continues routing System0 controllers while you reason. ${role} Your recommendation will be considered at a subsequent action boundary. Account for actions that may already be in progress. Do not assume a task is complete without evidence.`,
   });
   return {
     id: `system2:${policy.id}`,
     async think(input) {
       const candidates = input.candidates.map(({ id, kind, description }) => ({ id, kind, description }));
+      const fallback = options.heuristics ? candidates.filter(c => c.kind !== "heuristic") : candidates;
       const action = {
         name: "recommend_controller",
         description: "Advise System1 which System0 controller to use next and why.",
         parameters: {
           type: "object",
           properties: {
-            candidateId: { type: "string", enum: candidates.map(candidate => candidate.id) },
+            candidateId: { type: "string", enum: fallback.map(candidate => candidate.id) },
             directive: { type: "string" },
           },
           required: ["candidateId", "directive"],
           additionalProperties: false,
         },
       };
-      const decision = await policy.decide({
-        ...input,
-        actions: [action],
-        instruction: `${input.instruction ?? "Complete the task."}\nAvailable System0 controllers: ${JSON.stringify(candidates)}`,
-      });
+      const actions = [action];
+      let instruction = `${input.instruction ?? "Complete the task."}\nAvailable System0 controllers: ${JSON.stringify(candidates)}`;
+      if (options.heuristics) {
+        const available = input.actions ?? input.observation.actions;
+        actions.push(heuristicUpdate(available));
+        const executions = (input.history ?? []).slice(-6).map(({ step, route, action, info }) =>
+          ({ step, candidateId: route?.candidateId, action: action?.name, committed: info?.committed }));
+        instruction += `\nSystem0 action schemas: ${JSON.stringify(available)}\nRecent controllers: ${JSON.stringify(executions)}`;
+      }
+      const decision = await policy.decide({ ...input, actions, instruction });
       try {
-        validateAction(decision.action, [action]);
+        validateAction(decision.action, actions);
       } catch (error) {
         error.usage = decision.usage;
         throw error;
       }
-      return { ...decision.action.arguments, reason: decision.thought ?? "System2 recommendation", usage: decision.usage, model: decision.model };
+      const proposal = decision.action.name === "update_heuristics"
+        ? { heuristics: decision.action.arguments } : decision.action.arguments;
+      return { ...proposal, reason: decision.thought ?? "System2 recommendation", usage: decision.usage, model: decision.model };
     },
   };
 }
@@ -55,7 +105,7 @@ async function routeTable(table, baseDir) {
 }
 
 /** Built-in roles: route-memory (System 1), judge (System 2 in routed mode), chat (System 2 in async/sync mode); or a module. */
-async function loadRole(spec, role, context) {
+async function loadRole(spec, role, context, heuristics) {
   if (typeof spec === "function" || typeof spec?.[role] === "function") return spec;
   if (spec.type === "route-memory" && role === "route") {
     const { table, ...options } = spec.options ?? {};
@@ -68,6 +118,7 @@ async function loadRole(spec, role, context) {
       apiKey: readEnv(env, "REA_API_KEY") ?? "",
       baseUrl: readEnv(env, "REA_BASE_URL"),
       model: readEnv(env, "REA_MODEL"),
+      heuristics,
       ...spec.options,
     });
   }
@@ -100,7 +151,7 @@ export async function createConfiguredSystems(spec, context) {
     }
     const router = system1 ? await loadRole(system1, "route", context) : undefined;
     if (router) resources.push(router);
-    const brain = system2 ? await loadRole(system2, brainRole, context) : undefined;
+    const brain = system2 ? await loadRole(system2, brainRole, context, runtime.heuristics) : undefined;
     if (brain) resources.push(brain);
     return {
       ...runtime, system0,

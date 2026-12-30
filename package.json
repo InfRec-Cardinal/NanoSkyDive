@@ -1,6 +1,6 @@
 {
   "name": "nanoskydive",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "AUA (Anything Using Agent) on REA. Full-duplex computer use and robot control.",
   "private": true,
   "type": "module",
@@ -60,6 +60,7 @@
     "start:rea": "node ./server.mjs",
     "demo:rea": "node ./scripts/rea.mjs run demo",
     "demo:arm": "node ./scripts/nanoskydive.mjs --arm --goal \"Move block to C\"",
+    "demo:heuristics": "node examples/nanoskydive/heuristics.mjs",
     "demo:redb": "node scripts/check-redb.mjs",
     "demo:redbird": "node scripts/check-redb.mjs",
     "demo:native": "node ./scripts/nanoskydive.mjs --native",

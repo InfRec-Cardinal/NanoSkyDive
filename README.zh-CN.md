@@ -6,17 +6,31 @@ NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度
 
 **AUA（Anything Using Agent）** 把操作电脑和使用机器人放进同一个控制循环。浏览器、桌面、机器人都提供观察、可用动作和执行回执。机器人有两种接入方式。RUA 直接调用驱动，CUA 则观察机器人控制台，通过点击按钮操作机器人。后者的演示中，智能体只看到页面，控制台负责把点击转换成机械臂命令。
 
-[跑分对比](#浏览器基准测试) · [在线体验](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh) · [魔搭创空间](https://modelscope.cn/studios/InfRec-Cardinal/NanoSkyDive) · [魔搭模型](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Hugging Face](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [发布版本](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+[动态 S0](docs/heuristics.md) · [跑分对比](#浏览器基准测试) · [在线体验](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh) · [魔搭创空间](https://modelscope.cn/studios/InfRec-Cardinal/NanoSkyDive) · [魔搭模型](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Hugging Face](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [发布版本](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
 
-[![在机械臂搬运途中改令或停止，点击体验](docs/arm-zh.png)](https://infrec-cardinal.github.io/NanoSkyDive/?lang=zh)
+## System 2 动态生成和回收启发式 System 0
 
-用 `npm run bench:cua` 复测[执行延迟](docs/performance.md)，或运行 `npm run demo -- --profile` 查看每一步的路由、决策和输入耗时。纯标签命令和脚本机械臂控制台只读页面状态。视觉模型、RedB、原生策略和规划器仍然接收截图。
+机械臂抓住货箱后，下一步就该从取货切换到搬运。AUA 允许慢脑在后台改写控制规则。只要当前状态符合规则，快控制器就能连续行动，省去逐步调用模型的等待。
+
+| 层次 | 搬运过程中做什么 |
+| --- | --- |
+| **System 2 · 规划** | 根据画面和执行回执，先创建「靠近、抓取」，再撤下这两条规则，换成「搬运、释放」，最后创建「验收」。 |
+| **System 1 · 选择** | 每一步都按当前状态筛选规则，优先执行匹配且优先级最高的 S0。没有规则命中时，交回原路由器，也可由 RedB 选择模型后端。 |
+| **System 0 · 执行** | 在最新画面上重新定位按钮，或直接发送一条机器人指令。动作完成后读取新状态。 |
+
+```sh
+npm run demo:heuristics
+```
+
+完成[本地安装](#本地运行)后，运行[双路径演示](examples/nanoskydive/heuristics.mjs)。第一次通过 Chromium 点击控制台，第二次直接控制模拟机械臂。两次都将货箱送到 C 并确认夹爪松开，每次创建并回收 5 个 S0，实际提交 4 次输入。演示用本地规划器模拟 60 毫秒的思考延迟，无需 API 密钥或实体机器人。
+
+[编写启发式控制器](docs/heuristics.md) · [接入模型规划器](docs/heuristics.md#chat-planner) · [生命周期测试](test/aua-heuristics.test.mjs)
 
 ## 浏览器基准测试
 
 [交互报告](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html) · [完整结果与方法](docs/comparison.md) · [逐局数据](eval/compare/data/) · [复现脚本](eval/compare/)
 
-三套运行时在 Apple M4 上共用 Qwen3-VL-2B-Instruct（MLX 4-bit）和浏览器驱动，分别跑了 MiniWoB++ 的 7 道题，每题 3 个种子。三家都通过了 **21 局中的 16 局**，通过的样例完全相同。这是本地对比，未计入 RedB 路由和 S2 规划，也未提交官方榜单。
+三套运行时在 Apple M4 上共用 Qwen3-VL-2B-Instruct（MLX 4-bit）和浏览器驱动，分别跑了 MiniWoB++ 的 7 道题，每题 3 个种子。三家都通过了 **21 局中的 16 局**，通过的样例完全相同。这是本地对比，未启用动态 S0、RedB 路由或 S2 规划，也未提交官方榜单。
 
 | 共享视觉模型 | MiniSkydive | FlashCUA | NanoSkyDive |
 | --- | ---: | ---: | ---: |
@@ -40,6 +54,8 @@ NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度
 | B3 拟音（满分 1000） | 901 | 911 | 921 |
 
 上表保留 NanoSkyDive 默认的采集方式。在[独立配对复测](docs/comparison.md#pushed-frames)中，画面源每 80 毫秒推送一帧。每帧带上采集前最后一次已执行动作的编号后，NanoSkyDive 每秒移动次数从 **6.21 提高到 12.42**。
+
+用 `npm run bench:cua` 复测[执行延迟](docs/performance.md)，或运行 `npm run demo -- --profile` 查看每一步的路由、决策和输入耗时。纯标签命令和脚本机械臂控制台只读页面状态。视觉模型、RedB、原生策略和规划器仍然接收截图。
 
 ## 用 RedB 做 S1 路由
 

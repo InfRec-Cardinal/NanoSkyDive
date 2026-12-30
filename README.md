@@ -6,17 +6,31 @@ NanoSkyDive is a computer-use agent built on the full [REA](https://github.com/I
 
 **AUA · Anything Using Agent** is the common interface. A browser, a desktop and a robot expose observations, supported actions and receipts. The same agent can use a robot directly through its driver (RUA) or operate its control panel with a mouse (CUA). In the panel demo, the agent reads the visible state and clicks four controls to carry a block from A to C. Only the panel talks to the robot.
 
-[Benchmark results](#browser-benchmarks) · [Try the demo](https://infrec-cardinal.github.io/NanoSkyDive/) · [Hugging Face Space](https://huggingface.co/spaces/InfRec-Cardinal/NanoSkyDive) · [Hugging Face model](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Releases](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
+[Dynamic S0](docs/heuristics.md) · [Benchmark results](#browser-benchmarks) · [Try the demo](https://infrec-cardinal.github.io/NanoSkyDive/) · [Hugging Face Space](https://huggingface.co/spaces/InfRec-Cardinal/NanoSkyDive) · [Hugging Face model](https://huggingface.co/InfRec-Cardinal/NanoSkyDive) · [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/NanoSkyDive) · [Releases](https://github.com/InfRec-Cardinal/NanoSkyDive/releases/latest)
 
-[![Change a destination while the arm moves. Open the browser simulation.](docs/arm-en.png)](https://infrec-cardinal.github.io/NanoSkyDive/)
+## System 2 builds lightweight System 0 controllers
 
-[Measure latency](docs/performance.md) with `npm run bench:cua`. Use `npm run demo -- --profile` to see routing, policy and input timings for each step. The CLI skips JPEG capture for label-only commands and the scripted arm panel. Vision, RedB, native and planner routes still receive pixels.
+When an arm picks up a block, the next useful action changes. AUA lets the planner retire the pickup rules and install delivery rules while the fast loop keeps running. A matching rule can act on several fresh observations without another model request for each action.
+
+| Layer | Role during the transfer |
+| --- | --- |
+| **System 2 · Plan** | Reads the scene and execution receipts. Creates `approach` and `grip`, replaces them with `carry` and `release`, then creates `verify`. |
+| **System 1 · Select** | Checks the current state before each action and selects the highest-priority matching rule. With no match, the usual router takes over. RedB can rank the available model backends. |
+| **System 0 · Act** | Resolves the current control position or sends one robot command. The next decision uses the new observation. |
+
+```sh
+npm run demo:heuristics
+```
+
+After [local setup](#run-locally), this [offline demo](examples/nanoskydive/heuristics.mjs) moves the block to C twice. It clicks a Chromium control panel, then operates the simulator directly. Each run creates and retires five controllers, commits four inputs and verifies that the gripper is open. The local planner simulates a 60 ms delay. No API key or robot is required.
+
+[Build a controller](docs/heuristics.md) · [Run with a chat planner](docs/heuristics.md#chat-planner) · [Lifecycle tests](test/aua-heuristics.test.mjs)
 
 ## Browser benchmarks
 
 [Full report](docs/comparison.md) · [Interactive results in Chinese](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html) · [Episode data](eval/compare/data/) · [Reproduce the tests](eval/compare/)
 
-All three runtimes solved the same **16 of 21 MiniWoB++ episodes** using Qwen3-VL-2B-Instruct (MLX, 4-bit) on an Apple M4. We ran seven tasks with three seeds each. These local tests share a browser driver and controller. They exclude RedB routing and S2 planning and have no official leaderboard standing.
+All three runtimes solved the same **16 of 21 MiniWoB++ episodes** using Qwen3-VL-2B-Instruct (MLX, 4-bit) on an Apple M4. We ran seven tasks with three seeds each. These tests ran without dynamic S0 controllers. The local trials share a browser driver and controller. They exclude RedB routing and S2 planning and have no official leaderboard standing.
 
 | Shared vision model | MiniSkydive | FlashCUA | NanoSkyDive |
 | --- | ---: | ---: | ---: |
@@ -40,6 +54,8 @@ With task-specific pixel rules, each runtime passed all 21 episodes on the same 
 | B3 Foley / 1000 | 901 | 911 | 921 |
 
 In a [separate paired test](docs/comparison.md#pushed-frames), tagging pushed frames with the last applied input ID increased NanoSkyDive's throughput from **6.21 to 12.42 moves/s** on an 80 ms feed. The table uses the default capture barrier.
+
+[Measure latency](docs/performance.md) with `npm run bench:cua`. Use `npm run demo -- --profile` to see routing, policy and input timings for each step. The CLI skips JPEG capture for label-only commands and the scripted arm panel. Vision, RedB, native and planner routes still receive pixels.
 
 ## Route S0 controllers with RedB
 

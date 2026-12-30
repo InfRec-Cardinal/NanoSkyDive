@@ -6,7 +6,7 @@ AUA gives a controller two ways to use a robot. A direct policy speaks the drive
  WAV or mic ──► PCM ─────────────────┐
                 └── optional ASR ──► goal change ──► cancel prior episode
  screen or robot ──► latest frame    │                      │
-                          └──────────┴──► REA S1 ◄── advice from S2
+                          └──────────┴──► REA S1 ◄── rules or advice from S2
                                             │
                                  one S0 per decision
                                             │
@@ -20,6 +20,10 @@ AUA gives a controller two ways to use a robot. A direct policy speaks the drive
                                       │
                               receipt + new frame
 ```
+
+## Dynamic controllers
+
+With [heuristic controllers](heuristics.md) enabled, System 2 can create, replace and retire episode-local S0 rules. System 1 matches rules against the current observation before calling its permanent fallback. All controllers use the same action validation, input gate and receipts.
 
 ## Control loop
 

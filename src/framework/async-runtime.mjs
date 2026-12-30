@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 
+import { createHeuristicPool } from "./heuristics.mjs";
 import { validateAction } from "./actions.mjs";
 import { configVersions, loadLoopConfig } from "./loop/config.mjs";
 import { armEvidence } from "./loop/evidence.mjs";
@@ -68,6 +69,7 @@ export async function runAsyncEpisode({
   system0,
   system1,
   system2,
+  heuristics = false,
   mode = "async",
   task = null,
   seed = 0,
@@ -139,6 +141,7 @@ export async function runAsyncEpisode({
     metrics.eventCounts[key] = (metrics.eventCounts[key] ?? 0) + 1;
     onEvent({ type, status, atMs: now(), timestampMs: Date.now(), step: steps, ...details });
   };
+  const pool = heuristics ? createHeuristicPool(candidates, emit) : null;
   const captureUsage = (system, result) => {
     if (result?.usage) {
       knownUsageCalls[system] += 1;
@@ -161,7 +164,7 @@ export async function runAsyncEpisode({
     observation: current.observation,
     actions: current.observation.actions ?? environment.actions,
     history: [...history], notes, feedback: current.info,
-    instruction, task, seed, step: steps, candidates,
+    instruction, task, seed, step: steps, candidates: pool?.candidates ?? candidates,
     advice: freshAdvice(), thinking: inFlight !== null, previousCandidateId, guidance: loopState.guidance,
     budget: { stepsRemaining: maxSteps - steps, remainingMs: remainingMs(), decisionMs: Math.min(decisionTimeoutMs, remainingMs()) },
   });
@@ -192,8 +195,13 @@ export async function runAsyncEpisode({
       .then(proposal => {
         if (closed || episodeSignal.aborted) return;
         captureUsage("system2", proposal);
-        if (pendingAdvice) emit("thinking", "stale", { id: pendingAdvice.id, sourceStep: pendingAdvice.sourceStep, reason: "superseded" });
-        pendingAdvice = { ...proposal, id, sourceStep: input.step, completedAtMs: now(), applied: false };
+        const change = pool && proposal?.heuristics;
+        if (change) pool.stage(change, id, input);
+        if (!change || proposal.candidateId || proposal.directive != null) {
+          if (pendingAdvice) emit("thinking", "stale", { id: pendingAdvice.id, sourceStep: pendingAdvice.sourceStep, reason: "superseded" });
+          pendingAdvice = { ...proposal, id, sourceStep: input.step, completedAtMs: now(), applied: false };
+          if (change) delete pendingAdvice.heuristics;
+        }
         emit("thinking", "completed", { id, sourceStep: input.step, candidateId: proposal?.candidateId ?? null, directive: proposal?.directive ?? null, reason: proposal?.reason ?? null, model: proposal?.model ?? null, usage: proposal?.usage ?? null });
       }, error => {
         if (closed || episodeSignal.aborted) return;
@@ -288,7 +296,7 @@ export async function runAsyncEpisode({
     await recordTransition(record);
   }
 
-  const route = system1 ?? (async input => {
+  const fallback = system1 ?? (async input => {
     const candidateId = input.advice?.candidateId ?? input.previousCandidateId ?? candidates[0].id;
     if (candidateId !== previousCandidateId && controllerSteps < minControllerSteps && candidates.some(candidate => candidate.id === previousCandidateId)) {
       return {
@@ -305,6 +313,8 @@ export async function runAsyncEpisode({
     };
   });
 
+  const route = pool ? input => pool.route(input, fallback) : fallback;
+
   try {
     emit("episode", "submitted", { mode, task, seed });
     episodeSignal.throwIfAborted();
@@ -319,7 +329,14 @@ export async function runAsyncEpisode({
 
     while (steps < maxSteps && !current.terminated && !current.truncated) {
       episodeSignal.throwIfAborted();
-      if (system2 && !thinkAfterDispatch && steps % thinkEverySteps === 0) {
+      pool?.publish(steps, maxAdviceAgeSteps);
+      const due = thinkingRequested || steps % thinkEverySteps === 0;
+      if (pool && !thinkAfterDispatch && inFlight && due) {
+        // A queued snapshot could miss the very rules being installed by the
+        // running planner. Take the next snapshot only after publication.
+        thinkingRequested = true;
+      } else if (system2 && !thinkAfterDispatch && due) {
+        thinkingRequested = false;
         const input = snapshot();
         loopState.guidance = null;
         if (mode === "sync") {
@@ -327,6 +344,7 @@ export async function runAsyncEpisode({
           await launchThinking(input);
           metrics.blockedThinkingMs += now() - waitStarted;
           episodeSignal.throwIfAborted();
+          pool?.publish(steps, maxAdviceAgeSteps);
         } else if (inFlight) {
           queuedInput = input;
         } else {
@@ -361,7 +379,7 @@ export async function runAsyncEpisode({
         });
         routingMs = now() - decisionStarted;
         captureUsage("system1", selected);
-        candidate = system0.find(item => item.id === selected.candidateId);
+        candidate = pool?.get(selected.candidateId) ?? system0.find(item => item.id === selected.candidateId);
         if (!candidate) throw new Error(`System 1 selected unavailable capability ${JSON.stringify(selected.candidateId)}`);
         usesAdvice = Boolean(input.advice && (selected.usedAdvice === true || selected.candidateId === input.advice.candidateId));
         emit("routing", "completed", { id: routeId, candidateId: candidate.id, kind: candidate.kind ?? "policy", reason: selected.reason ?? null, thinking: inFlight !== null, adviceId: input.advice?.id ?? null, usesAdvice });
@@ -428,7 +446,11 @@ export async function runAsyncEpisode({
       let next;
       try {
         next = transitionView(await withinEpisode(requestSignal => {
-          const execution = environment.step(action, { observation: input.observation, signal: requestSignal, reasoning: { thought: decision.thought ?? null, route: selected, adviceId: usedAdvice ? input.advice.id : null } });
+          const execution = environment.step(action, {
+            observation: input.observation, signal: requestSignal,
+            ...(pool?.get(candidate.id) && { retired: () => pool.retired(candidate.id, steps, maxAdviceAgeSteps) }),
+            reasoning: { thought: decision.thought ?? null, route: selected, adviceId: usedAdvice ? input.advice.id : null },
+          });
           // Dispatch System0 first. Busy background requests are skipped, not queued;
           // their completion can publish advice but cannot start another request.
           if (thinkAfterDispatch && system2 && !inFlight && (thinkingRequested || steps % thinkEverySteps === 0)) {
@@ -450,6 +472,9 @@ export async function runAsyncEpisode({
       }
       steps += 1;
       controllerSteps += 1;
+      // REA environments acknowledge a step by returning its transition.
+      // AUA also reports waits and rejected inputs explicitly.
+      if (pool && next.info.committed !== false) pool.committed(candidate);
       if (next.reward !== null) { rewardKnown = true; rewardTotal += next.reward; }
       if (typeof decision.notes === "string") notes = decision.notes.slice(0, maxNotesChars);
       const record = {
@@ -486,6 +511,7 @@ export async function runAsyncEpisode({
     }
     if (latestAdvice && !latestAdvice.applied) emit("thinking", "stale", { id: latestAdvice.id, sourceStep: latestAdvice.sourceStep, reason: "episode_ended" });
     if (pendingAdvice) emit("thinking", "stale", { id: pendingAdvice.id, sourceStep: pendingAdvice.sourceStep, reason: "episode_ended" });
+    pool?.close();
     // Close publication before abort settles, so old requests cannot publish into a later run.
     closed = true;
     clearTimeout(episodeTimer);

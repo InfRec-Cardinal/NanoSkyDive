@@ -12,7 +12,7 @@ const flag = { type: "boolean" }, value = { type: "string" };
 const { values: args } = parseArgs({ options: {
   url: value, desktop: flag, goal: value, model: value, planner: value, headed: flag, interactive: flag,
   arm: flag, redb: value, redbird: value, native: flag, mic: flag, wav: value, partial: flag, language: value,
-  asr: value, help: flag, steps: value, profile: flag,
+  asr: value, help: flag, steps: value, profile: flag, heuristics: flag,
 } });
 args.redb ??= args.redbird;
 if (args.help) {
@@ -21,6 +21,7 @@ if (args.help) {
   Robot console:     --arm --goal "Move block to C"
   Browser actions:   --goal "Search > type tulips > press Enter"
   Vision models:     --model FAST [--planner SLOW] with REA_BASE_URL and optional REA_API_KEY
+  Local rules:       --heuristics --model FAST --planner SLOW lets S2 create and retire S0 rules
   RedB S1:           --redb DIR --model "LABEL=DEPLOYMENT,LABEL=DEPLOYMENT" [--planner SLOW]
   Desktop:           --desktop --model FAST --goal TEXT (controls your primary display)
   Voice:             --mic | --wav FILE [--asr MODEL] [--language zh] [--partial]
@@ -34,7 +35,8 @@ if (args.help) {
 async function systems() {
   const controls = { id: "controls", policy: createLabelPolicy(), description: "Exact visible label commands" };
   const chat = { baseUrl: process.env.REA_BASE_URL, apiKey: process.env.REA_API_KEY, mode: "json" };
-  const systems = { system0: [controls] };
+  const systems = { system0: [controls], heuristics: args.heuristics };
+  const planner = () => createChatThinker({ ...chat, model: args.planner ?? args.model, heuristics: args.heuristics });
   if (args.redb) {
     const labels = {};
     const backends = (args.model ?? "").split(",").map(entry => {
@@ -49,7 +51,7 @@ async function systems() {
     systems.system0 = backends.map(({ id, deployment }) => ({
       id, kind: "vision", policy: createChatPolicy({ ...chat, fastActions: true, model: deployment }),
     }));
-    if (args.planner) systems.system2 = createChatThinker({ ...chat, model: args.planner });
+    if (args.planner) systems.system2 = planner();
     const router = await createRedBRouter({
       root: args.redb, models: labels, onRanking: result => console.log("RedB", result),
     });
@@ -72,9 +74,7 @@ async function systems() {
     systems.system0.push({ id: "arm-panel", policy: createArmPolicy() });
     systems.system1 = armRoute;
   }
-  if (args.planner || args.model) {
-    systems.system2 = createChatThinker({ ...chat, model: args.planner ?? args.model });
-  }
+  if (args.planner || args.model) systems.system2 = planner();
   return systems;
 }
 
@@ -107,6 +107,7 @@ async function run(page) {
       onEvent(event) {
         if (event.type === "frame") frames++;
         if (event.type === "thinking" && event.status === "failed") console.error("Planner", event.error);
+        if (event.type === "heuristic") console.log("Heuristic", event.status, event.candidateId ?? "", event.reason ?? event.error ?? "");
         if (event.type === "receipt") {
           if (event.committed) delivered++;
           console.log(event.committed ? "sent" : "dropped", event.action, event.reason ?? "");
@@ -173,6 +174,7 @@ async function run(page) {
   }
 }
 
+if (args.heuristics && (!args.model || !args.planner)) throw new Error("--heuristics requires --model and --planner.");
 if (args.native && (args.model || args.arm || args.redb)) throw new Error("Use the native policy separately from --model and --arm.");
 if (args.desktop && (args.arm || args.url || args.native || (!args.goal && !args.interactive && !args.mic && !args.wav))) {
   throw new Error("Use --desktop with an explicit goal, interactive input or speech, separately from browser demos.");

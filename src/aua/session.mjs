@@ -154,13 +154,13 @@ export function createAuaSession({
         const newer = stream.newer(frame);
         return newer && describe(newer);
       },
-      async step(action, { observation, signal }) {
+      async step(action, { observation, signal, retired }) {
         const { frame } = observation;
-        const canCommit = () => isCurrent() && !signal.aborted;
-        if (action.name === "done") return { observation, terminated: true, success: true };
+        const canCommit = () => isCurrent() && !signal.aborted && !retired?.();
+        if (action.name === "done" && canCommit()) return { observation, terminated: true, success: true };
         let info = { committed: false, reason: "wait" };
         let after = frame.sequence;
-        if (action.name !== "wait") {
+        if (action.name !== "wait" && action.name !== "done") {
           const dispatch = async () => {
             if (!canCommit()) return { committed: false, reason: "superseded" };
             const result = await driver.dispatch(action, { frame, canCommit, signal });

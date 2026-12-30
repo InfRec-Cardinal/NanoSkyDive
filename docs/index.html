@@ -171,9 +171,9 @@ footer{font-size:12px;color:var(--muted);padding-top:16px;padding-bottom:24px;ga
     </div>
   </section>
   <section class="layers" aria-label="REA architecture / REA 架构">
-    <div><h3><b>S2</b><span data-en="Plan in parallel" data-zh="异步规划"></span></h3><p data-en="A background planner reviews progress while the controller keeps acting." data-zh="后台规划器复核任务进展，前台控制器可以继续行动。"></p></div>
-    <div><h3><b>S1</b><span data-en="Route the task" data-zh="选择控制器"></span></h3><p><a href="https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B" target="_blank" rel="noopener">RedB</a><span data-en=" is an optional local router that ranks compatible model backends." data-zh=" 可在本地安装后接入路由层，为可用的候选模型排序。"></span></p></div>
-    <div><h3><b>S0</b><span data-en="Act and observe" data-zh="行动与观察"></span></h3><p data-en="A controller clicks a screen control or sends the robot a command, then reads the new state." data-zh="控制器点击界面控件，或直接向机器人发送命令，再读取新状态。"></p></div>
+    <div><h3><b>S2</b><span data-en="Build controllers" data-zh="生成控制器"></span></h3><p><a href="https://github.com/InfRec-Cardinal/NanoSkyDive/blob/main/docs/heuristics.md" target="_blank" rel="noopener" data-en="The planner" data-zh="规划器"></a><span data-en=" creates or retires local rules as the task changes." data-zh="根据任务进展，在后台生成、更新和回收局部规则。"></span></p></div>
+    <div><h3><b>S1</b><span data-en="Choose a controller" data-zh="选择控制器"></span></h3><p><span data-en="Match the current state to a rule. If none fits, " data-zh="按当前状态匹配规则。没有命中时，"></span><a href="https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B" target="_blank" rel="noopener">RedB</a><span data-en=" can rank model backends." data-zh=" 可为候选模型排序。"></span></p></div>
+    <div><h3><b>S0</b><span data-en="Act and observe" data-zh="行动与观察"></span></h3><p data-en="A rule or model proposes one click or robot command. The driver reports what happened." data-zh="规则或模型提出一次点击或一条机器人指令，驱动返回执行结果。"></p></div>
   </section>
   <p class="note"><strong data-en="About this demo. " data-zh="演示范围　"></strong><span data-en="The arm runs on scripted rules in your browser. It makes no model calls and controls no hardware. The separate native audio, video and action model in the repository recognizes two spoken colours, red and blue." data-zh="页面按预设规则模拟机械臂，不调用模型，也不控制实体设备。仓库另附原生音视频动作联合模型，仅训练了 red 和 blue 两种英文颜色口令。"></span></p>
 </main>

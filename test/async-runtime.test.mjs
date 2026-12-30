@@ -293,3 +293,16 @@ test("same-controller directives count as corrections only when the policy repor
     assert.deepEqual(environment.executed, ["left", consumesDirective ? "right" : "left"]);
   }
 });
+
+test("a one-use heuristic hands control back on a plain REA transition", async () => {
+  const environment = fixture();
+  const result = await runAsyncEpisode({
+    environment, system0: system0(), mode: "sync", heuristics: true,
+    system2: { think: ({ step }) => step ? {} : { heuristics: { upsert: [{
+      id: "nudge", when: ({ observation }) => observation.state.phase < 3, maxUses: 1,
+      action: { name: "move", arguments: { direction: "right" } },
+    }] } } },
+  });
+  assert.equal(result.reason, "success");
+  assert.deepEqual(environment.executed, ["right", "left", "left"]);
+});
