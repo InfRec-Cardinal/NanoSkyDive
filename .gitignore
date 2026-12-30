@@ -39,4 +39,5 @@ session-artifacts/
 .DS_Store
 
 # External RedBird checkpoint
-RedBird-2B/
+RedBird*/
+RedB-v*/

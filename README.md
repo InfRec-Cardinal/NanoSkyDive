@@ -12,11 +12,13 @@ NanoSkyDive is a computer-use agent built on the full [REA](https://github.com/I
 
 [Measure latency](docs/performance.md) with `npm run bench:cua`. Use `npm run demo -- --profile` to see routing, policy and input timings for each step. The CLI skips JPEG capture for label-only commands and the scripted arm panel. Vision, RedBird, native and planner routes still receive pixels.
 
-## Route S0 controllers with RedBird-2B
+[MiniSkydive, FlashCUA and NanoSkyDive](docs/comparison.md) · Compare browser rewards, screenshot-to-input latency and continuous pointer tracking under a common visual policy. The report includes per-episode data and replay instructions.
 
-Since `v0.6.0`, [RedBird-2B](https://huggingface.co/InfRec-Cardinal/RedBird-2B) can serve as S1. It uses the goal, screenshot and feedback to rank eligible model backends locally. After the initial ranking, the router checks for changes every eight steps by default. A new goal invalidates prior results. Scripted controls and the arm demo retain their own routes.
+## Route S0 controllers with RedBird
 
-[Setup and SDK](docs/redbird.md) · [ModelScope weights](https://modelscope.cn/models/InfRec-Cardinal/RedBird-2B) · [Separate model license](https://huggingface.co/InfRec-Cardinal/RedBird-2B/blob/main/LICENSE)
+Since `v0.6.0`, [RedBird](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) can serve as S1. It uses the goal, screenshot and feedback to rank eligible model backends locally. After the initial ranking, the router checks for changes every eight steps by default. A new goal invalidates prior results. Scripted controls and the arm demo retain their own routes.
+
+[Setup and SDK](docs/redbird.md) · [ModelScope weights](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) · [Separate model license](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
 
 After browser and checkpoint setup, run `npm run demo:redbird` to test the real router with scripted S0 controllers and Chromium. For live backends, configure `REA_BASE_URL`, `REA_API_KEY` and `REDBIRD_PYTHON`, then supply two compatible deployments.
 

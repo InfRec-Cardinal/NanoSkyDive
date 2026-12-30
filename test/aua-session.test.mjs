@@ -240,3 +240,30 @@ test("immediate refresh yields to a queued stop even with a synchronous driver",
   assert.equal((await session.setGoal("go")).reason, "cancelled");
   assert.equal(session.receipts.length, 1);
 });
+
+test("a pushed frame can confirm a receipt even when capture was already listening", async t => {
+  const listening = Promise.withResolvers(), frame = Promise.withResolvers();
+  const seen = [];
+  let n = 0;
+  const session = createAuaSession({
+    ...options,
+    driver: {
+      actions: [{ name: "send" }],
+      async capture() {
+        if (++n === 2) { listening.resolve(); return frame.promise; }
+        return { appliedInputId: n === 1 ? 0 : 1, state: { n } };
+      },
+      async dispatch() { await listening.promise; return { committed: true, inputId: 1 }; },
+    },
+    onEvent(event) {
+      if (event.type === "receipt") setImmediate(() => frame.resolve({ appliedInputId: 1, state: { n: 2 } }));
+    },
+    system0: [{ id: "s0", policy: { decide({ step, observation }) {
+      seen.push(observation.state.n);
+      return { action: step ? done : send };
+    } } }],
+  });
+  t.after(() => { frame.resolve({}); return session.close(); });
+  assert.equal((await session.setGoal("send")).reason, "success");
+  assert.deepEqual(seen, [1, 2]);
+});

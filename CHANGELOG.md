@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 · Browser benchmarks and pushed frames
+
+- Use RedBird as the router name throughout the SDK, CLI and demo. Download links point to the current checkpoint on both hubs.
+- Add a [shared browser benchmark](docs/comparison.md) comparing MiniSkydive, FlashCUA and NanoSkyDive.
+- Let push drivers identify frames captured after a committed input with `inputId` and `appliedInputId`. Drivers without IDs keep their existing capture barrier.
+
 ## 0.6.1 · Faster CUA execution
 
 - Wake the sampler on goals and CUA receipts. S0 uses the latest screen after S1 ranking. Idle sessions pause capture by default. Set `captureWhenIdle: true` for continuous idle capture.
@@ -11,7 +17,7 @@
 ## 0.6.0 · NanoSkyDive
 
 - Introducing Anything Using Agent (AUA), with CUA as the default entry point, direct robot adapters and a simulated arm controlled through its browser interface.
-- Added [RedBird-2B routing](docs/redbird.md) for compatible S0 model backends, with asynchronous refresh and goal replacement.
+- Added [RedBird routing](docs/redbird.md) for compatible S0 model backends, with asynchronous refresh and goal replacement.
 - Added streaming speech, browser and desktop input, a final pre-dispatch check, and a [trainable two-colour audio-visual policy](native/README.md).
 - Preserved the [original REA framework](REA.md) and its evaluation and robot tooling.
 

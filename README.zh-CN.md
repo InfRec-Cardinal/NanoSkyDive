@@ -12,11 +12,13 @@ NanoSkyDive 完整继承 [REA](https://github.com/InfRec-Cardinal/REA) 的调度
 
 用 `npm run bench:cua` 复测[执行延迟](docs/performance.md)，或运行 `npm run demo -- --profile` 查看每一步的路由、决策和输入耗时。纯标签命令和脚本机械臂控制台只读页面状态。视觉模型、RedBird、原生策略和规划器仍然接收截图。
 
-## 用 RedBird-2B 做 S1 路由
+[MiniSkydive、FlashCUA、NanoSkyDive 横向实测](https://infrec-cardinal.github.io/NanoSkyDive/comparison.html)涵盖同一视觉模型下的任务得分、截图到点击的延迟和持续追踪效率。附[逐局数据和复现脚本](docs/comparison.md)。
 
-从 `v0.6.0` 起，可以用本地 [RedBird-2B](https://modelscope.cn/models/InfRec-Cardinal/RedBird-2B) 根据任务、截图和执行反馈给候选模型打分。首次选定 S0 后，默认每隔八步在后台检查输入变化，相同的请求可以复用评分。改口会让旧结果失效。它只在配置的模型后端中选择，按钮脚本和机械臂等专用控制器仍走各自的路由。
+## 用 RedBird 做 S1 路由
 
-[安装与接口说明](docs/redbird.md) · [Hugging Face 权重](https://huggingface.co/InfRec-Cardinal/RedBird-2B) · [模型独立许可](https://huggingface.co/InfRec-Cardinal/RedBird-2B/blob/main/LICENSE)
+从 `v0.6.0` 起，可以用本地 [RedBird](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B) 根据任务、截图和执行反馈给候选模型打分。首次选定 S0 后，默认每隔八步在后台检查输入变化，相同的请求可以复用评分。改口会让旧结果失效。它只在配置的模型后端中选择，按钮脚本和机械臂等专用控制器仍走各自的路由。
+
+[安装与接口说明](docs/redbird.md) · [Hugging Face 权重](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) · [模型独立许可](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE)
 
 安装浏览器依赖和模型后，运行 `npm run demo:redbird` 即可用真实路由权重、脚本控制器和本地 Chromium 验证派发。要接入真实后端，设置 `REA_BASE_URL`、`REA_API_KEY` 和 `REDBIRD_PYTHON`，再传入两个已部署的模型。
 

@@ -1,0 +1,7 @@
+agent,task,seed,frameMs,frames,decisions,actions,p50,p95,elapsedMs,uniqueFramesUsed,score,hits,targets,medianPickMs,flags,passed,extraPresses,L1,L2,L3,L4,L5
+flash,cups,official,80,1302,1302,10,31.86,45.18,104740,1302,905,10,10,187,0,,,,,,,
+flash,foley,official,80,2098,2097,58,40.62,67.05,169773,2097,911,52,54,,,5,5,996,747,951,960,902
+mini,cups,official,80,1303,2020,10,39.42,84.51,104708,1275,905,10,10,205.5,0,,,,,,,
+mini,foley,official,80,2102,2991,60,41.18,103.4,169964,1961,901,53,54,,,5,7,991,772,844,998,899
+nano,cups,official,80,1296,1286,10,26.86,36.92,104227,1286,905,10,10,177,0,,,,,,,
+nano,foley,official,80,2100,2040,59,32.58,76.37,169802,2040,921,53,54,,,5,6,994,848,902,958,903

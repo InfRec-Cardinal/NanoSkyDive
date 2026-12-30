@@ -2,6 +2,8 @@
 
 A fast action has to land on the intended control. The browser probe checks the actual click sequence while the targets move after every click. The [session tests](../test/aua-session.test.mjs) also exercise cancellation, mid-capture dispatch, concurrent audio and the handoff from a slow router.
 
+[Cross-runtime comparison](comparison.md) covers MiniWoB++ and two Skydive-Arena tasks. These use external screenshot and input drivers with a separate timing protocol.
+
 ## Design choices
 
 - [MiniSkydive's post-action capture](https://github.com/MiG-NJU/MiniSkydive/blob/main/src/skydive_agent/agent/runtime.py#L479-L531) requests a fresh confirmation image. In NanoSkyDive, a new goal or CUA receipt wakes the existing sampler. A capture that began before the input finished cannot confirm it. Only one capture runs at a time.
@@ -35,7 +37,7 @@ The old driver captured JPEGs even for labels. The label-only CLI now reads the 
 
 Scheduler accounting uses cumulative S2 busy time across each action. It stores a constant number of timing values and avoids comparing every action with every historical planning interval. The streaming fixture compares regular and fast JSON modes on a 24-button page after eight transitions. Prompt text fell from 60,857 to 14,974 bytes and the complete request from 133,421 to 77,088 bytes. Actual server cache hits and token costs depend on the provider. The desktop probe checks identical JPEG output on warmup frames. It excludes OS screen capture and physical input. The cache retains the last raw image, JPEG and wire representation.
 
-## RedBird-2B
+## RedBird
 
 The [local RedBird probe](redbird.md#choosing-a-device) uses real weights with two scripted S0 slots. Both devices ranked the same candidate first for all four images in one run. On three changed screens after warmup, the median was **3.32 s on CPU and 2.21 s on MPS**. Worker startup took 3.54 s and 7.53 s respectively. Use `REDBIRD_DEVICE=mps` to opt in on supported Macs. Ranking is still the largest delay for a new goal. Identical refresh requests within a goal reuse a score. New goals always rerank.
 

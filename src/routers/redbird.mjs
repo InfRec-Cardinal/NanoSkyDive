@@ -63,7 +63,7 @@ export function redBirdRoute({ models, rank, refreshSteps = 8, onRanking = () =>
     }
     signal.throwIfAborted();
     const { candidateId, model, scores, sourceStep } = state.last;
-    return { candidateId, reason: "RedBird-2B selected " + model, scores, sourceStep,
+    return { candidateId, reason: "RedBird selected " + model, scores, sourceStep,
       usedAdvice: candidateId === advice?.candidateId };
   };
 }
@@ -72,18 +72,18 @@ export async function createRedBirdRouter({
   root = process.env.REDBIRD_ROOT, python = process.env.REDBIRD_PYTHON ?? "python3",
   device = process.env.REDBIRD_DEVICE, models, refreshSteps, onRanking,
 } = {}, { baseDir = process.cwd() } = {}) {
-  if (!root) throw new Error("Set REDBIRD_ROOT or supply the RedBird-2B release directory");
+  if (!root) throw new Error("Set REDBIRD_ROOT or supply the RedBird release directory");
   const args = ["-u", script, resolve(baseDir, root)];
   if (device) args.push(device);
-  const worker = new LineWorker("RedBird-2B", python, args, {
+  const worker = new LineWorker("RedBird", python, args, {
     env: { ...codeWorkerEnv(), HF_HUB_OFFLINE: "1", HF_HUB_DISABLE_PROGRESS_BARS: "1" },
     autoRestart: false, readyTimeoutMs: 120000,
   });
   try {
     const ready = await worker.ready;
-    if (!ready) throw new Error("RedBird-2B did not load. Check the release folder and REDBIRD_PYTHON.");
+    if (!ready) throw new Error("RedBird did not load. Check the release folder and REDBIRD_PYTHON.");
     for (const label of Object.values(models)) {
-      if (!ready.models.includes(label)) throw new Error("Unknown RedBird-2B label: " + label);
+      if (!ready.models.includes(label)) throw new Error("Unknown RedBird label: " + label);
     }
     const rank = (request, cancelSignal) => worker.request(request, 60000, { cancelSignal });
     const route = redBirdRoute({ models, rank, refreshSteps, onRanking });

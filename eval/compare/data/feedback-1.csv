@@ -1,0 +1,4 @@
+agent,task,seed,score,raw,timedOut,frameMs,frames,decisions,actions,p50,p95,elapsedMs,firstReceiptMs,inferP50Ms,inferP95Ms
+nano,chase-circle,0,0.9957,0.9957,0,80,125,125,124,27.86,35.19,9954,42.19,1.45,2.62
+nano,chase-circle,1,0.9949,0.9949,0,80,124,124,124,44.45,51.75,9933,47.46,1.38,1.93
+nano,chase-circle,2,0.9955,0.9955,0,80,123,122,122,28.12,35.84,9910,42.06,1.36,2.41

@@ -1,4 +1,4 @@
-"""Persistent local RedBird-2B ranker. The checkpoint supplies its own Python package."""
+"""Persistent local RedBird ranker. The checkpoint supplies its own Python package."""
 import base64
 import io
 import json

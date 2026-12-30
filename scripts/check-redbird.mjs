@@ -9,7 +9,7 @@ const profile = process.argv.includes("--profile");
 const root = process.argv.slice(2).find(arg => arg !== "--profile");
 const started = performance.now();
 const router = await createRedBirdRouter({ root, models,
-  onRanking(result) { rankings.push(result); console.log("RedBird-2B", result); } });
+  onRanking(result) { rankings.push(result); console.log("RedBird", result); } });
 const loadMs = performance.now() - started;
 let session, browser;
 try {

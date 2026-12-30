@@ -33,7 +33,9 @@ A browser click becomes irrevocable at the Playwright call. The desktop driver c
 
 ### Frame scheduling
 
-During a goal, one sampler runs at `frameIntervalMs` (80 ms by default). New goals and browser or desktop action receipts also request a fresh sample immediately. If a capture is in flight at the receipt, the producer finishes it and starts one more. Only a sample started after the receipt can confirm that action. A frame confirms when the screen was sampled. Applications may take longer to render changes. Use `wait` for a subsequent observation without triggering an extra capture.
+During a goal, one sampler runs at `frameIntervalMs` (80 ms by default). New goals and browser or desktop action receipts also request a fresh sample immediately. If a capture is in flight at the receipt, the producer finishes it and starts one more. By default, only a sample started after the receipt can confirm that action. A frame confirms when the screen was sampled. Applications may take longer to render changes. Use `wait` for a subsequent observation without triggering an extra capture.
+
+A push driver may know more about a frame already on its way. Return a unique `inputId` on a committed receipt and set `appliedInputId` on each frame to the last input applied **before the source sampled the pixels**. The reader then waits for a matching ID, even if it began listening before dispatch. Never tag an old frame at delivery time. Omit both fields for sources without this guarantee. See the [stream driver](../eval/compare/nano.mjs) and [paired measurement](comparison.md#pushed-frames).
 
 Set `captureOnAction: false` to keep action feedback on the regular cadence. The native CLI uses this with a 100 ms interval. Direct robot and custom drivers retain paced sampling unless they or the session specify `captureOnAction: true`.
 

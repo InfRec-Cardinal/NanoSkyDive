@@ -1,16 +1,16 @@
-# RedBird-2B as System 1
+# RedBird as System 1
 
-NanoSkyDive uses the [RedBird-2B release](https://huggingface.co/InfRec-Cardinal/RedBird-2B) as a local router. It estimates which of the available model-backed S0 controllers best fits the request. S0 proposes one action, the driver checks whether it can still be committed, and an optional S2 planner provides guidance in parallel.
+NanoSkyDive uses the [RedBird release](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) as a local router. It estimates which of the available model-backed S0 controllers best fits the request. S0 proposes one action, the driver checks whether it can still be committed, and an optional S2 planner provides guidance in parallel.
 
 ## Try the actual checkpoint
 
-Install the [browser prerequisites](../README.md#run-locally). Obtain the full release from [Hugging Face](https://huggingface.co/InfRec-Cardinal/RedBird-2B) or [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/RedBird-2B). It includes Python inference code that will run locally. Use a separate environment for its dependencies.
+Install the [browser prerequisites](../README.md#run-locally). Obtain the full release from [Hugging Face](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B) or [ModelScope](https://modelscope.cn/models/InfRec-Cardinal/RedB-v0.1-2B). The download commands use the published repository ID. The router appears as RedBird in NanoSkyDive. The release includes Python inference code that will run locally. Use a separate environment for its dependencies.
 
 ```sh
-export REDBIRD_ROOT="$PWD/RedBird-2B"
-hf download InfRec-Cardinal/RedBird-2B --local-dir "$REDBIRD_ROOT"
+export REDBIRD_ROOT="$PWD/RedBird"
+hf download InfRec-Cardinal/RedB-v0.1-2B --local-dir "$REDBIRD_ROOT"
 # Alternative mirror
-# ms download InfRec-Cardinal/RedBird-2B --local-dir "$REDBIRD_ROOT"
+# ms download InfRec-Cardinal/RedB-v0.1-2B --local-dir "$REDBIRD_ROOT"
 python3.11 -m venv .venv-redbird
 export REDBIRD_PYTHON="$PWD/.venv-redbird/bin/python"
 "$REDBIRD_PYTHON" -m pip install -r "$REDBIRD_ROOT/requirements.txt"
@@ -75,4 +75,4 @@ Cancellation invalidates pending input immediately. The worker reads cancellatio
 
 ## Scope and license
 
-The router is an optional dependency. Its external Python code, model weights and accompanying terms remain under the [RedBird Community License 1.0](https://huggingface.co/InfRec-Cardinal/RedBird-2B/blob/main/LICENSE). NanoSkyDive ships the bridge and the separate [two-colour policy](../native/README.md). It does not redistribute the RedBird checkpoint.
+The router is an optional dependency. Its external Python code, model weights and accompanying terms remain under the [RedBird Community License 1.0](https://huggingface.co/InfRec-Cardinal/RedB-v0.1-2B/blob/main/LICENSE). NanoSkyDive ships the bridge and the separate [two-colour policy](../native/README.md). It does not redistribute the RedBird checkpoint.

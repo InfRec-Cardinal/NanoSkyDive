@@ -20,7 +20,7 @@ if (args.help) {
   Robot console:     --arm --goal "Move block to C"
   Browser actions:   --goal "Search > type tulips > press Enter"
   Vision models:     --model FAST [--planner SLOW] with REA_BASE_URL and optional REA_API_KEY
-  RedBird-2B S1:     --redbird DIR --model "LABEL=DEPLOYMENT,LABEL=DEPLOYMENT" [--planner SLOW]
+  RedBird S1:     --redbird DIR --model "LABEL=DEPLOYMENT,LABEL=DEPLOYMENT" [--planner SLOW]
   Desktop:           --desktop --model FAST --goal TEXT (controls your primary display)
   Voice:             --mic | --wav FILE [--asr MODEL] [--language zh] [--partial]
   Raw audio model:   --native --wav FILE | --native --mic
@@ -50,7 +50,7 @@ async function systems() {
     }));
     if (args.planner) systems.system2 = createChatThinker({ ...chat, model: args.planner });
     const router = await createRedBirdRouter({
-      root: args.redbird, models: labels, onRanking: result => console.log("RedBird-2B", result),
+      root: args.redbird, models: labels, onRanking: result => console.log("RedBird", result),
     });
     systems.system1 = router.route;
     systems.decisionTimeoutMs = 60000;

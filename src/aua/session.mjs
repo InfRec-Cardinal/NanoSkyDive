@@ -80,8 +80,11 @@ function startPerception(driver, intervalMs, emit, captureWhenIdle) {
         wake?.();
       }
     },
-    async read(after, request) {
-      while (!latest || latest.sequence <= after) {
+    async read(after, request, inputId) {
+      // A push stream may already be awaiting a frame when dispatch finishes.
+      // Its source can identify the applied input at exposure time. Pull
+      // drivers without that information still wait for a new capture.
+      while (!latest || (inputId == null ? latest.sequence <= after : latest.appliedInputId !== inputId)) {
         request.throwIfAborted();
         signal.throwIfAborted();
         if (failure) throw failure;
@@ -138,7 +141,7 @@ export function createAuaSession({
         actions: [...(frame.actions ?? driver.actions), ...controls],
       };
     };
-    const observe = async (after, signal) => describe(await stream.read(after, signal));
+    const observe = async (after, signal, inputId) => describe(await stream.read(after, signal, inputId));
     const environment = {
       id: driver.id ?? "aua",
       async reset({ signal }) {
@@ -173,7 +176,8 @@ export function createAuaSession({
           signal.throwIfAborted();
           after = stream.barrier(captureOnAction);
         }
-        return { observation: await observe(after, signal), info,
+        const inputId = info.committed ? info.inputId : undefined;
+        return { observation: await observe(after, signal, inputId), info,
           terminated: info.terminated, success: info.success };
       },
     };
