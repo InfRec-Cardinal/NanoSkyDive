@@ -24,7 +24,9 @@ npm run demo:heuristics
 
 After [local setup](#run-locally), this [offline demo](examples/nanoskydive/heuristics.mjs) moves the block to C twice. It clicks a Chromium control panel, then operates the simulator directly. Each run creates and retires five controllers, commits four inputs and verifies that the gripper is open. The local planner simulates a 60 ms delay. No API key or robot is required.
 
-[Build a controller](docs/heuristics.md) · [Run with a chat planner](docs/heuristics.md#chat-planner) · [Lifecycle tests](test/aua-heuristics.test.mjs)
+**Model handoff in Chromium.** The native audio-visual policy clicked the spoken color. After the buttons moved, a local S2 used focus to generate a rule for the other button. Six synthetic voices and two colors yielded **12/12 successful episodes and 24 correct clicks**. In a separate check, Qwen3-VL-2B served as S2 and produced working rules for both moving targets. Both checks use a controlled two-button page.
+
+[Reproduce both checks](docs/heuristics.md#model-checks) · [Build a controller](docs/heuristics.md) · [Run with a chat planner](docs/heuristics.md#chat-planner) · [Lifecycle tests](test/aua-heuristics.test.mjs)
 
 ## Browser benchmarks
 

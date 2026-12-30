@@ -18,6 +18,35 @@ Complete the [local setup](../README.md#run-locally) and run `npm run demo:heuri
 
 The example checks four committed inputs and the final simulator state on each path. A local S2 function simulates 60 ms of planning latency. The demonstration needs no weights or hardware. The [browser illustration](https://infrec-cardinal.github.io/NanoSkyDive/) separately demonstrates changing a goal with scripted motion.
 
+## Model checks
+
+Both checks use the local [color page](../examples/nanoskydive/colors.html) in a 640 × 320 Chromium window. They check the actual clicks received by the page. The [earlier browser benchmark](comparison.md) covers a different task set and predates dynamic controllers.
+
+### Native policy to temporary controller
+
+Install the [native dependencies](../native/README.md#run). On macOS, generate six voices at a held-out speech rate and run the [handoff check](../scripts/check-heuristic-handoff.mjs).
+
+```sh
+python native/make_speech.py native/.runtime/holdout --rates 187
+npm run test:handoff
+```
+
+On other platforms, run `npm run test:handoff -- /path/to/clips` with mono 16 kHz PCM16 WAVs named `*-red.wav` or `*-blue.wav`. Only the final assertion uses the filename. The bundled model receives PCM, pixels and previous action feedback. After the first click, the buttons move. A local S2 function reads focus and creates a one-use rule for the other button and a completion rule. The check verifies the selected controllers, the two clicks and both removal reasons.
+
+In the v0.7.1 run all 12 episodes passed, with 24 correct clicks. The voices were also present during training. Each clip was delivered as one buffer. Use `npm run test:duplex` for paced streaming.
+
+### Vision model as System 2
+
+Point `REA_BASE_URL` at a streaming chat service that accepts images and JSON output. Set `REA_API_KEY` if needed. This [planner check](../scripts/check-heuristic-planner.mjs) sends the service one local test-page screenshot and its control metadata per goal.
+
+```sh
+npm run test:planner -- "$PLANNER_MODEL"
+```
+
+The planner sees the initial layout. Both buttons then move horizontally. The permanent controller can only wait or finish. The check requires a generated rule to click the requested color at the new position and retire after one use. It allows a single plan up to 200 steps to account for idle frames during inference. Normal sessions default to 12 steps for advice freshness.
+
+Our local Qwen3-VL-2B-Instruct run (4-bit MLX, temperature 0) passed both goals. Blue moved from x=480 to x=160 and Red moved from x=160 to x=480. Each test used one model response. The prompt explicitly requested a one-use rule bound to a label. These two checks establish that the model can produce executable rules on this page. General task success and speed need separate measurements.
+
 ## Chat planner
 
 Use a deployed vision controller and a planner with structured JSON output. Set `REA_BASE_URL` and, if required by the server, `REA_API_KEY`.
@@ -70,7 +99,7 @@ return {
 };
 ```
 
-- `id` identifies a rule within the current goal. Upserting the same ID replaces its conditions, action and use budget. A batch cannot edit a permanent slot or use an ID twice.
+- `id` identifies a rule within the current goal. Changing its conditions, action, priority or use limit replaces the controller. Repeating an identical active rule preserves in-flight inputs and its remaining uses. A batch cannot edit a permanent slot or use an ID twice.
 - `when` requires at least one condition. All supplied conditions must match. `state` tests top-level fields by exact value, `textIncludes` tests visible text and `target` requires one visible control with the exact label. A desktop feed without labels should use conditions on available state or text.
 - For a target-bound `click` or `move`, use empty arguments. The controller resolves coordinates from the latest frame. Other actions use the driver's existing schema.
 - Higher `priority` wins, with zero as the default and insertion order breaking ties. Without a match, S1 passes only permanent candidates to the existing router. [RedB](redb.md) can rank compatible model backends there. A model label is never assigned to an ad hoc rule.

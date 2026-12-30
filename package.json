@@ -1,6 +1,6 @@
 {
   "name": "nanoskydive",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "AUA (Anything Using Agent) on REA. Full-duplex computer use and robot control.",
   "private": true,
   "type": "module",
@@ -68,6 +68,8 @@
     "bench:stream": "node scripts/bench-stream.mjs",
     "bench:cua": "node scripts/bench-cua.mjs",
     "test:duplex": "node scripts/check-duplex.mjs",
+    "test:handoff": "node scripts/check-heuristic-handoff.mjs",
+    "test:planner": "node scripts/check-heuristic-planner.mjs",
     "test:aua": "node --test test/aua*.test.mjs test/cua*.test.mjs"
   },
   "optionalDependencies": {

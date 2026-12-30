@@ -27,6 +27,9 @@ if directory.exists():
  directory.rename(attempts/(instance["instance_id"]+"-previous"))
 directory.mkdir();started=time.monotonic()
 (directory/"started.json").write_text(json.dumps({"pid":os.getpid(),"started":started}))
+if "wait_for" in instance:
+ marker=root.parent/instance["wait_for"]
+ while not marker.exists() and time.monotonic()-started < 5:time.sleep(0.01)
 time.sleep(instance["delay"])
 failed=instance.get("fail") and not config.get("recover")
 result={"instance":instance,"mode":a.mode,
@@ -54,8 +57,11 @@ class DynamicQueueTest(unittest.TestCase):
     def test_fast_gpu_claims_remaining_scenes_before_slow_gpu_finishes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            rows = [{"instance_id": f"scene-{index}", "setting": "clean", "delay": 0.4 if index == 0 else 0.02}
+            rows = [{"instance_id": f"scene-{index}", "setting": "clean", "delay": 0.02}
                     for index in range(5)]
+            # Hold the slow worker until its peer claims the last scene. Interpreter
+            # startup on shared runners can exceed a fixed simulated workload.
+            rows[0]["wait_for"] = "shard-01/scene-4/started.json"
             _, _, _, (plan, instances) = self.prepare(root, rows)
             self.assertEqual(MODULE.run(plan, instances, poll_seconds=0.005), 0)
             self.assertEqual(plan["shards"][0]["instanceIds"], ["scene-0"])

@@ -24,7 +24,9 @@ npm run demo:heuristics
 
 完成[本地安装](#本地运行)后，运行[双路径演示](examples/nanoskydive/heuristics.mjs)。第一次通过 Chromium 点击控制台，第二次直接控制模拟机械臂。两次都将货箱送到 C 并确认夹爪松开，每次创建并回收 5 个 S0，实际提交 4 次输入。演示用本地规划器模拟 60 毫秒的思考延迟，无需 API 密钥或实体机器人。
 
-[编写启发式控制器](docs/heuristics.md) · [接入模型规划器](docs/heuristics.md#chat-planner) · [生命周期测试](test/aua-heuristics.test.mjs)
+**模型与规则接力实测**。在 Chromium 色块页，原生音视频模型根据语音完成首击。按钮换位后，本地 S2 根据焦点生成规则，S1 选择临时 S0 点击另一个按钮。6 种合成声线、2 种颜色共 **12/12 轮通过，24 次点击正确**。另用 Qwen3-VL-2B 做 S2，在两次独立的按钮换位测试中均生成了有效规则。这两项只验证受控页面上的接力与定位。
+
+[复现两项测试](docs/heuristics.md#model-checks) · [编写启发式控制器](docs/heuristics.md) · [接入模型规划器](docs/heuristics.md#chat-planner) · [生命周期测试](test/aua-heuristics.test.mjs)
 
 ## 浏览器基准测试
 

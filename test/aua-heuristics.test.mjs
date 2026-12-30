@@ -6,6 +6,50 @@ const options = { heuristics: true, frameIntervalMs: 2, captureOnAction: true, m
 const finished = { action: { name: "done", arguments: {} } };
 const press = key => ({ name: "press", arguments: { key } });
 
+test("a text condition waits for observed text even when the goal names the expected result", async t => {
+  const routes = [];
+  let visible = false;
+  const session = createAuaSession({
+    ...options, mode: "sync",
+    driver: {
+      actions: browserActions,
+      capture: () => visible ? { state: { screenText: "Finished" } } : {},
+    },
+    system0: [{ id: "observe", policy: { decide() {
+      visible = true;
+      return { action: { name: "wait" } };
+    } } }],
+    system2: { think: ({ step }) => step ? {} : { heuristics: { upsert: [
+      { id: "verify", when: { textIncludes: "Finished" }, ...finished },
+    ] } } },
+    onTransition(record) { if (record.type === "step") routes.push(record.route.candidateId); },
+  });
+  t.after(() => session.close());
+  assert.equal((await session.setGoal("Wait for Finished")).reason, "success");
+  assert.deepEqual(routes, ["observe", "verify"]);
+});
+
+test("repeating the same S2 rule lets pending inputs commit without resetting the use limit", async t => {
+  const keys = [];
+  const session = createAuaSession({
+    ...options,
+    driver: {
+      actions: browserActions, capture: () => ({ text: "Ready" }),
+      dispatch(action) { keys.push(action.arguments.key); return { committed: true }; },
+    },
+    system0: [{ id: "observe", policy: { decide: () => keys.length ? finished : { action: { name: "wait" } } } }],
+    system2: { think: ({ step }) => step >= 3 ? {} : { heuristics: { upsert: [
+      { id: "advance", when: { textIncludes: "Ready" }, action: press("Tab"), maxUses: 2 },
+    ] } } },
+  });
+  t.after(() => session.close());
+  const result = await session.setGoal("Advance twice");
+  assert.equal(result.reason, "success");
+  assert.deepEqual(keys, ["Tab", "Tab"]);
+  assert.equal(result.asyncMetrics.eventCounts["heuristic.created"], 1);
+  assert.equal(result.asyncMetrics.eventCounts["heuristic.updated"] ?? 0, 0);
+});
+
 test("S0 follows a moving target while S2 is busy, then yields to S1's usual router", async t => {
   const clicks = [], fallbacks = [], planning = Promise.withResolvers();
   const session = createAuaSession({

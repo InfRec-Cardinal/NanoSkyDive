@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { validateAction } from "./actions.mjs";
 
 function targetOf(observation, label) {
@@ -45,7 +46,8 @@ function compile(spec, actions) {
       return { action: { name: command.name, arguments: { ...command.arguments, x, y } } };
     },
   };
-  return { id, kind: "heuristic", description, priority, remaining: maxUses, matches, policy };
+  const definition = { when, action: command, priority, maxUses };
+  return { id, kind: "heuristic", description, definition, priority, remaining: maxUses, matches, policy };
 }
 
 // One pool per episode. Apply deltas only between actions, in completion order.
@@ -64,12 +66,15 @@ export function createHeuristicPool(permanent, emit) {
     const { upsert = [], remove: removals = [] } = change;
     try {
       if (!Array.isArray(removals) || !Array.isArray(upsert)) throw Error("Expected arrays of controller edits");
-      const additions = upsert.map(spec => compile(spec, actions));
-      const ids = [...removals, ...additions.map(item => item.id)];
+      const compiled = upsert.map(spec => compile(spec, actions));
+      const ids = [...removals, ...compiled.map(item => item.id)];
       if (new Set(ids).size !== ids.length || ids.some(id => permanent.some(c => c.id === id))) {
         throw Error("Controller edits require distinct IDs outside the permanent set");
       }
-      pending.push({ additions, removals, ids, planId, sourceStep });
+      // A planner may repeat a rule while its input is awaiting dispatch.
+      // Only a changed definition invalidates that input and resets maxUses.
+      const additions = compiled.filter(item => !isDeepStrictEqual(active.get(item.id)?.definition, item.definition));
+      if (additions.length || removals.length) pending.push({ additions, removals, planId, sourceStep });
     } catch (error) {
       emit("heuristic", "rejected", { planId, sourceStep, error: error.message });
     }
@@ -94,7 +99,8 @@ export function createHeuristicPool(permanent, emit) {
     // A driver may be awaiting I/O when S2 retires its controller. Let it
     // reject the obsolete command at the last reversible input boundary.
     retired(id, step, maxAge) {
-      return pending.some(edit => step - edit.sourceStep <= maxAge && edit.ids.includes(id));
+      return pending.some(edit => step - edit.sourceStep <= maxAge &&
+        (edit.removals.includes(id) || edit.additions.some(item => item.id === id)));
     },
     publish(step, maxAge) {
       while (pending.length) apply(pending.shift(), step, maxAge);

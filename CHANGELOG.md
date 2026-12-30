@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 · Tested model handoffs
+
+- Keep identical S2 updates from cancelling pending inputs or resetting a controller's remaining uses.
+- Match text against the captured screen even when the instruction mentions the expected result. Retain screen metadata supplied through driver state.
+- Ask JSON planners for compact rules bound to control labels. Add [model handoff and moving-target checks](docs/heuristics.md#model-checks).
+- Synchronize the simulated slow worker in the RoboTwin queue test with the start of the last scene.
+
 ## 0.7.0 · Dynamic heuristic controllers
 
 - Let System 2 install, replace and retire goal-specific System 0 policies. System 1 matches each new observation and falls back to permanent controllers when needed.

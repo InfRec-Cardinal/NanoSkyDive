@@ -131,10 +131,15 @@ export function createAuaSession({
     const emit = event => onEvent({ ...event, generation: epoch });
     const isCurrent = () => !closed && !controller.signal.aborted && generation === epoch;
     const describe = frame => {
-      const { sequence, timestampMs, jpeg, url, width, height, targets, focusedId } = frame;
+      const state = frame.state ?? {};
+      const { sequence, timestampMs, jpeg, url = state.url, width = state.width, height = state.height,
+        targets = state.targets, focusedId = state.focusedId } = frame;
+      // observation.text carries the goal. A frame without visible text is
+      // empty, even if the instruction names the expected screen message.
+      const screenText = frame.text ?? state.screenText ?? "";
       return {
         id: epoch + "/" + sequence, timestampMs, text: instruction, frame,
-        state: { ...frame.state, screenText: frame.text, generation: epoch, url, width, height, targets, focusedId,
+        state: { ...state, screenText, generation: epoch, url, width, height, targets, focusedId,
           recent: receipts.slice(-4) },
         images: jpeg ? [{ name: "screen", mimeType: "image/jpeg",
           data: frame.jpegBase64 ?? jpeg.toString("base64") }] : frame.images,

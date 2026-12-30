@@ -51,9 +51,13 @@ export function createChatThinker(options = {}) {
   const role = options.heuristics
     ? "Use update_heuristics to turn observed patterns into goal-specific System0 rules, or recommend_controller to guide the fallback. "
       + "Check recent outcomes and replace failing rules or remove obsolete ones. Require at least one nonempty condition. All conditions must match. "
-      + "For a click or move bound to a target label, use empty arguments so the controller resolves the current coordinates. Set maxUses to 1 for a one-time action."
+      + "Copy when.target from the visible control's label. Use textIncludes only for words in screenText. "
+      + "For a label-bound click or move, use empty arguments. Set maxUses to 1 for a one-time action. "
+      + 'Example for a button labelled Next: {"name":"update_heuristics","arguments":{"upsert":[{"id":"advance","when":{"target":"Next"},"action":{"name":"click","arguments":{}},"maxUses":1}]}}'
+      + (options.mode === "json" ? " Return compact JSON only, without Markdown fences." : "")
     : "Recommend one available controller and a concise directive using the observation and execution feedback.";
   const policy = createChatPolicy({
+    fastActions: Boolean(options.heuristics && options.mode === "json"),
     ...options,
     mode: options.mode ?? "tool",
     systemPrompt: options.systemPrompt ?? `You are System2, the deliberative brain of an embodied agent. System1 continues routing System0 controllers while you reason. ${role} Your recommendation will be considered at a subsequent action boundary. Account for actions that may already be in progress. Do not assume a task is complete without evidence.`,
